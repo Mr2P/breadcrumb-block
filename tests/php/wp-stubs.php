@@ -27,14 +27,32 @@ class WP_Post {
 	public $post_type = 'post';
 
 	/**
+	 * Post title.
+	 *
+	 * @var string
+	 */
+	public $post_title = '';
+
+	/**
+	 * Parent post ID.
+	 *
+	 * @var int
+	 */
+	public $post_parent = 0;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param int    $id        Post ID.
-	 * @param string $post_type Post type.
+	 * @param int    $id          Post ID.
+	 * @param string $post_type   Post type.
+	 * @param int    $post_parent Parent post ID.
+	 * @param string $post_title  Post title.
 	 */
-	public function __construct( $id = 0, $post_type = 'post' ) {
-		$this->ID        = (int) $id;
-		$this->post_type = (string) $post_type;
+	public function __construct( $id = 0, $post_type = 'post', $post_parent = 0, $post_title = '' ) {
+		$this->ID          = (int) $id;
+		$this->post_type   = (string) $post_type;
+		$this->post_parent = (int) $post_parent;
+		$this->post_title  = (string) $post_title;
 	}
 }
 
@@ -56,6 +74,13 @@ class WP_Post_Type {
 	 * @var object
 	 */
 	public $labels;
+
+	/**
+	 * Whether the post type has an archive.
+	 *
+	 * @var string
+	 */
+	public $has_archive = '';
 
 	/**
 	 * Constructor.

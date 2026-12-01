@@ -411,7 +411,15 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		protected function add_crumbs_attachment(): void {
 			global $post;
 
-			$this->add_crumbs_single( $post->post_parent, get_permalink( $post->post_parent ) );
+			// The parent post may have been deleted, or the attachment may not have
+			// one at all: only follow the parent trail when it still exists.
+			$parent_id = (int) $post->post_parent;
+			$parent    = $parent_id ? get_post( $parent_id ) : null;
+
+			if ( $parent instanceof \WP_Post ) {
+				$this->add_crumbs_single( $parent->ID, (string) get_permalink( $parent ) );
+			}
+
 			$this->add_item(
 				get_the_title(),
 				get_permalink(),
@@ -434,6 +442,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 				global $post;
 			} else {
 				$post = get_post( $post_id ); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited
+			}
+
+			// The post no longer exists (e.g. the parent of an attachment was
+			// deleted): there is no trail to add.
+			if ( ! $post instanceof \WP_Post ) {
+				return;
 			}
 
 			if ( ! $permalink ) {
@@ -770,6 +784,11 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 				while ( $parent_id ) {
 					$post = get_post( $parent_id );
+
+					// The parent post no longer exists: stop the chain there.
+					if ( ! $post instanceof \WP_Post ) {
+						break;
+					}
 
 					// Ignore home page.
 					if ( 'page' === $post->post_type && (int) get_option( 'page_on_front' ) === $parent_id ) {

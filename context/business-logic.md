@@ -106,7 +106,7 @@ Finally applies the `breadcrumb_block_get_items` filter to the whole array.
 | `add_crumbs_front_page` | Home label + URL. Filters: `breadcrumb_block_home_text`, `breadcrumb_block_home_url`. Attrs `rel="home"` (converted to the `--home` class in markup). | yes | `front_page` |
 | `add_crumbs_home` | Blog posts page title (when home is a static page). Falls back to the posts page title (`page_for_posts`), then the site title, when `single_post_title()` is empty (paged home, or the block rendered before the loop). `aria-current="page"`. | no | `home` |
 | `add_crumbs_404` | `error404` label. `aria-current="page"`. | no | `404` |
-| `add_crumbs_attachment` | Parent trail via `add_crumbs_single( parent )`, then the attachment title. | yes | `attachment` |
+| `add_crumbs_attachment` | Parent trail via `add_crumbs_single( parent )` (only when the parent post still exists), then the attachment title. | yes | `attachment` |
 | `add_crumbs_single` | See breakdown below. | yes | `single` |
 | `add_crumbs_page` | Parent pages via `add_parent_crumbs`, then the page title. | yes | `page` |
 | `add_crumbs_post_type_archive` | Post type plural label + archive link. | yes | `post_type_archive` |
@@ -119,6 +119,8 @@ Finally applies the `breadcrumb_block_get_items` filter to the whole array.
 | `paged_trail` | `page` label with the page number, no link. | no | `paged` |
 
 ### `add_crumbs_single( $post_id = 0, $permalink = '' )` breakdown
+
+The post is resolved first: `$post_id`, or the global `$post` when the ID is empty. When the post no longer exists (e.g. the parent of an attachment was deleted) the method returns without adding items - it never fatals on a missing post.
 
 1. Fires `breadcrumb_block_single_prepend` action (add items before everything).
 2. **Products** (`product` post type, WooCommerce only): `prepend_shop_page()` - adds the shop page when the product permalink base contains the shop slug and the shop is not the front page.
@@ -134,7 +136,7 @@ Finally applies the `breadcrumb_block_get_items` filter to the whole array.
 - `default_main_term( \WP_Post $post, string $taxonomy ): ?\WP_Term` - picks the default main term from the configured or default taxonomy.
 - `main_term_from_terms( $terms, string $taxonomy ): ?\WP_Term` - picks the first term via `breadcrumb_block_main_term`; returns `null` on error or empty.
 - `primary_term_for( \WP_Post $post, string $taxonomy ): ?\WP_Term` - reads the `_breadcrumb_primary_term` meta, validates the term exists, matches the taxonomy, and is assigned to the post; filtered by `breadcrumb_block_get_primary_term`.
-- `add_parent_crumbs( $parent_id )` - walks the `post_parent` chain, stops at the front page, collects then reverses so the topmost ancestor comes first. Context `page` for pages, `post` otherwise.
+- `add_parent_crumbs( $parent_id )` - walks the `post_parent` chain, stops at the front page or at a parent post that no longer exists, collects then reverses so the topmost ancestor comes first. Context `page` for pages, `post` otherwise.
 - `term_ancestors( $term_id, $taxonomy )` - `get_ancestors()` reversed, each ancestor added with context `term`.
 - `prepend_shop_page()` - see products above. Context `shop`.
 - `add_crumbs_shop` - shop page title (or product post type label) + product archive link; returns early when the shop is the front page.

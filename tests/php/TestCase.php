@@ -203,6 +203,68 @@ abstract class TestCase extends PHPUnitTestCase {
 	}
 
 	/**
+	 * Resolve a post argument the way WordPress does: a post object, a post ID,
+	 * or the current post when the ID is empty.
+	 *
+	 * @param mixed    $post    The post argument.
+	 * @param array    $posts   The known posts, keyed by ID.
+	 * @param \WP_Post $current The current post.
+	 * @return \WP_Post|null
+	 */
+	protected function resolve_post( $post, array $posts, \WP_Post $current ): ?\WP_Post {
+		if ( $post instanceof \WP_Post ) {
+			return $post;
+		}
+
+		$id = (int) $post;
+
+		if ( ! $id ) {
+			return $current;
+		}
+
+		return $posts[ $id ] ?? null;
+	}
+
+	/**
+	 * Stub the post lookups used by the single-item trails.
+	 *
+	 * @param array    $posts     The known posts, keyed by ID.
+	 * @param array    $permalinks The permalinks, keyed by post ID.
+	 * @param \WP_Post $current   The current post.
+	 * @return void
+	 */
+	protected function stub_post_lookups( array $posts, array $permalinks, \WP_Post $current ): void {
+		Monkey\Functions\when( 'get_post' )->alias(
+			function ( $post = null ) use ( $posts, $current ) {
+				return $this->resolve_post( $post, $posts, $current );
+			}
+		);
+
+		Monkey\Functions\when( 'get_post_type' )->alias(
+			function ( $post = null ) {
+				return $post instanceof \WP_Post ? $post->post_type : '';
+			}
+		);
+
+		Monkey\Functions\when( 'get_the_title' )->alias(
+			function ( $post = 0 ) use ( $posts, $current ) {
+				$post = $this->resolve_post( $post, $posts, $current );
+
+				return $post ? $post->post_title : '';
+			}
+		);
+
+		// Like WordPress: an unknown post has no permalink.
+		Monkey\Functions\when( 'get_permalink' )->alias(
+			function ( $post = 0 ) use ( $posts, $permalinks, $current ) {
+				$post = $this->resolve_post( $post, $posts, $current );
+
+				return $post ? ( $permalinks[ $post->ID ] ?? false ) : false;
+			}
+		);
+	}
+
+	/**
 	 * Stub terms keyed by id, and has_term() against the assigned ids.
 	 *
 	 * @param array $terms_by_id WP_Term stubs keyed by term id.

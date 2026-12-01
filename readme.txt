@@ -4,7 +4,7 @@ Tags:              breadcrumb, block, SEO, navigation, WooCommerce
 Requires PHP:      8.0
 Requires at least: 7.1
 Tested up to:      7.2
-Stable tag:        1.2.1
+Stable tag:        1.2.2
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://boldblocks.net?utm_source=wp.org&utm_campaign=readme&utm_medium=link&utm_content=Breadcrumb+Block+Donate
@@ -173,6 +173,13 @@ You can use it in the Block Editor, Site Editor, and template files.
 1. Block settings
 
 == Changelog ==
+
+= 1.2.2 =
+*Release Date - 02 December 2026*
+
+* Fixed    - Fatal error on attachment pages whose parent post no longer exists
+* Fixed    - Attachment trail showed the attachment title twice when the attachment had no parent
+* Fixed    - Page trail repeated the current page when a parent page no longer exists
 
 = 1.2.1 =
 *Release Date - 25 November 2026*
