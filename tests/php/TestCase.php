@@ -64,6 +64,11 @@ abstract class TestCase extends PHPUnitTestCase {
 		Monkey\Functions\when( 'wp_unslash' )->returnArg();
 		Monkey\Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
 		Monkey\Functions\when( '_wp_specialchars' )->returnArg();
+		Monkey\Functions\when( 'wp_parse_url' )->alias(
+			static function ( $url, $component = -1 ) {
+				return parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Mocking the wrapper itself.
+			}
+		);
 
 		Monkey\Functions\stubTranslationFunctions();
 		Monkey\Functions\stubEscapeFunctions();

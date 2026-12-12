@@ -19,6 +19,27 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 	 */
 	class Breadcrumbs {
 		/**
+		 * Names of the HTML attributes allowed on breadcrumb list items.
+		 *
+		 * Item attributes come from internal code and filters; anything not
+		 * listed here is dropped so an attribute name can never smuggle markup.
+		 *
+		 * @var string[]
+		 */
+		public const ALLOWED_ITEM_ATTRIBUTES = [
+			'id',
+			'class',
+			'title',
+			'dir',
+			'lang',
+			'translate',
+			'hidden',
+			'rel',
+			'aria-current',
+			'aria-label',
+		];
+
+		/**
 		 * All items belonging to the current breadcrumb trail.
 		 *
 		 * @var array
@@ -64,7 +85,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 */
 		public static function get_instance(): Breadcrumbs {
 			if ( null === self::$instance ) {
-				self::$instance = new Breadcrumbs();
+				self::$instance = new static();
 			}
 
 			return self::$instance;
@@ -316,6 +337,82 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		}
 
 		/**
+		 * Keep only the allowed item attribute names.
+		 *
+		 * The list also accepts `data-*` names, which carry no behavior, so a
+		 * filter can hook its own markup without widening the attribute surface.
+		 *
+		 * @param array $attrs Item attributes.
+		 * @return array<string, string>
+		 */
+		private function sanitize_item_attributes( array $attrs ): array {
+			$clean = [];
+
+			foreach ( $attrs as $attr_name => $attr_value ) {
+				$attr_name = strtolower( (string) $attr_name );
+
+				$allowed = in_array( $attr_name, self::ALLOWED_ITEM_ATTRIBUTES, true )
+					|| 1 === preg_match( '/^data-[a-z][a-z0-9_.-]*$/', $attr_name );
+
+				if ( ! $allowed || ! is_scalar( $attr_value ) ) {
+					continue;
+				}
+
+				$clean[ $attr_name ] = (string) $attr_value;
+			}
+
+			return $clean;
+		}
+
+		/**
+		 * Encode the brackets of a shortcode-looking item name.
+		 *
+		 * Item names may come from the search term or another visitor value, and
+		 * the block output is passed to do_shortcode() when it is rendered inside
+		 * post content or a widget. Encoding the brackets makes the text render
+		 * exactly as written while no shortcode can be found in it.
+		 *
+		 * @param string $name The item name.
+		 * @return string
+		 */
+		private function encode_shortcode_brackets( string $name ): string {
+			return str_replace( [ '[', ']' ], [ '&#91;', '&#93;' ], $name );
+		}
+
+		/**
+		 * Insert a value into a label.
+		 *
+		 * The label comes from the block attributes or a filter, so it is not
+		 * trusted to be a valid format: an unknown placeholder must print as
+		 * text instead of warning or returning false.
+		 *
+		 * @param string $label The label, with at most one `%s` or `%d`.
+		 * @param mixed  $value The value to insert.
+		 * @return string
+		 */
+		protected function interpolate_label( string $label, $value ): string {
+			if ( 1 !== preg_match( '/%(?:\d+\$)?[sd]/', $label ) ) {
+				return $label;
+			}
+
+			// Replace the first placeholder only, the way sprintf() does: a label
+			// with one placeholder must not swallow a value that already looks
+			// like a placeholder.
+			return (string) preg_replace_callback(
+				'/%(?:(\d+)\$)?([sd])/',
+				static function ( $matches ) use ( $value ) {
+					if ( '' !== $matches[1] && '1' !== $matches[1] ) {
+						return $matches[0];
+					}
+
+					return 'd' === $matches[2] ? (string) (int) $value : (string) $value;
+				},
+				$label,
+				1
+			);
+		}
+
+		/**
 		 * Build the markup of a single breadcrumb item.
 		 *
 		 * @param array $crumb      The crumb: [ name, link, attrs ].
@@ -328,12 +425,16 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			// Item position.
 			$item_position = $key + 1;
 
+			// The block output is passed to do_shortcode() inside the_content, so
+			// a name that looks like a shortcode is encoded before escaping it.
+			$item_name = $this->encode_shortcode_brackets( (string) $crumb[0] );
+
 			$item = '';
 
 			if ( ! empty( $crumb[1] ) && $item_count !== $item_position ) {
-				$item .= sprintf( '<a href="%1$s"><span class="breadcrumb-item-name">%2$s</span></a>', esc_url( $crumb[1] ), esc_html( $crumb[0] ) );
+				$item .= sprintf( '<a href="%1$s"><span class="breadcrumb-item-name">%2$s</span></a>', esc_url( $crumb[1] ), esc_html( $item_name ) );
 			} else {
-				$item .= sprintf( '<span class="breadcrumb-item-name">%1$s</span>', esc_html( $crumb[0] ) );
+				$item .= sprintf( '<span class="breadcrumb-item-name">%1$s</span>', esc_html( $item_name ) );
 			}
 
 			if ( $item_count !== $item_position && $args['separator'] ) {
@@ -359,11 +460,9 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 					unset( $attrs['rel'] );
 				}
 
-				$attributes .= array_reduce(
-					array_keys( $attrs ),
-					static fn ( string $carry, string $attr_key ): string => $carry . ' ' . $attr_key . '="' . htmlspecialchars( $attrs[ $attr_key ] ) . '"',
-					''
-				);
+				foreach ( $this->sanitize_item_attributes( $attrs ) as $attr_name => $attr_value ) {
+					$attributes .= ' ' . $attr_name . '="' . htmlspecialchars( (string) $attr_value ) . '"';
+				}
 			}
 
 			$attributes = sprintf( 'class="%1$s"%2$s', implode( ' ', $item_classes ), $attributes );
@@ -700,7 +799,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			$this->add_item(
 				/* translators: %s: product tag */
-				sprintf( $this->args['labels']['productsTagged'], $current_term->name ),
+				$this->interpolate_label( $this->args['labels']['productsTagged'], $current_term->name ),
 				get_term_link( $current_term, 'product_tag' ),
 				[],
 				[
@@ -863,7 +962,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			$this->add_item(
 				/* translators: %s: tag name */
-				sprintf( $this->args['labels']['postsTagged'], single_tag_title( '', false ) ),
+				$this->interpolate_label( $this->args['labels']['postsTagged'], single_tag_title( '', false ) ),
 				get_tag_link( $queried_object->term_id ),
 				[],
 				[
@@ -930,7 +1029,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			$this->add_item(
 				/* translators: %s: author name */
-				sprintf( $this->args['labels']['author'], $userdata->display_name ),
+				$this->interpolate_label( $this->args['labels']['author'], $userdata->display_name ),
 				'',
 				[],
 				[
@@ -972,7 +1071,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 */
 		protected function search_trail(): void {
 			if ( is_search() ) {
-				$this->add_item( sprintf( $this->args['labels']['searchResult'], get_search_query() ), remove_query_arg( 'paged' ), [], [ 'type' => 'search' ] );
+				$this->add_item( $this->interpolate_label( $this->args['labels']['searchResult'], get_search_query() ), remove_query_arg( 'paged' ), [], [ 'type' => 'search' ] );
 			}
 		}
 
@@ -982,7 +1081,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		protected function paged_trail(): void {
 			if ( get_query_var( 'paged' ) ) {
 				/* translators: %d: page number */
-				$this->add_item( sprintf( $this->args['labels']['page'], get_query_var( 'paged' ) ), '', [], [ 'type' => 'paged' ] );
+				$this->add_item( $this->interpolate_label( $this->args['labels']['page'], get_query_var( 'paged' ) ), '', [], [ 'type' => 'paged' ] );
 			}
 		}
 
@@ -1019,15 +1118,72 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 				if ( ! empty( $crumb[1] ) ) {
 					$markup['itemListElement'][ $key ]['item'] += [ '@id' => $crumb[1] ];
-				} elseif ( isset( $_SERVER['HTTP_HOST'], $_SERVER['REQUEST_URI'] ) ) {
-					$protocol    = isset( $_SERVER['HTTPS'] ) && ! empty( $_SERVER['HTTPS'] ) ? 'https' : 'http';
-					$current_url = esc_url_raw( $protocol . '://' . wp_unslash( $_SERVER['HTTP_HOST'] ) . wp_unslash( $_SERVER['REQUEST_URI'] ) );
+				} else {
+					$current_url = $this->get_current_url();
 
-					$markup['itemListElement'][ $key ]['item'] += [ '@id' => $current_url ];
+					if ( '' !== $current_url ) {
+						$markup['itemListElement'][ $key ]['item'] += [ '@id' => $current_url ];
+					}
 				}
 			}
 
 			$this->structured_data = apply_filters( 'breadcrumb_block_structured_data', $markup, $breadcrumbs );
+		}
+
+		/**
+		 * Get the URL of the current request for linkless items.
+		 *
+		 * The host always comes from the site URL, never from the request, so a
+		 * spoofed Host header can not inject a domain into the JSON-LD. The
+		 * request only contributes its path and query.
+		 *
+		 * @return string The current URL, or an empty string.
+		 */
+		private function get_current_url(): string {
+			$site_url     = home_url();
+			$relative_uri = (string) $this->get_relative_uri();
+
+			// The path of the site URL is the base the request path is relative to.
+			$site_path = wp_parse_url( $site_url, PHP_URL_PATH );
+			$site_path = is_string( $site_path ) ? trim( $site_path, '/' ) : '';
+
+			if ( '' !== $site_path && str_starts_with( $relative_uri, $site_path . '/' ) ) {
+				$relative_uri = substr( $relative_uri, strlen( $site_path ) );
+			}
+
+			$relative_uri = ltrim( $relative_uri, '/' );
+
+			// No request to read means the site URL is the current location.
+			if ( '' === $relative_uri ) {
+				return esc_url_raw( $site_url );
+			}
+
+			return esc_url_raw( rtrim( $site_url, '/' ) . '/' . $relative_uri );
+		}
+
+		/**
+		 * Get the path and query of the current request.
+		 *
+		 * @return string|null The request URI without host or scheme, or null when there is no request.
+		 */
+		private function get_relative_uri(): ?string {
+			if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
+				return null;
+			}
+
+			// Sanitized as a URL first; the host is stripped from it below.
+			$request_uri = (string) esc_url_raw( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+
+			// An absolute URI in the request (a proxy or a forged header) keeps
+			// only its path and query: the host must never come from it.
+			if ( 0 === strpos( $request_uri, '//' ) ) {
+				$request_uri = (string) substr( $request_uri, 2 );
+				$request_uri = false === strpos( $request_uri, '/' ) ? '' : (string) substr( $request_uri, strpos( $request_uri, '/' ) );
+			} elseif ( 1 === preg_match( '#^[a-z][a-z0-9+.-]*://#i', $request_uri ) ) {
+				$request_uri = (string) preg_replace( '#^[a-z][a-z0-9+.-]*://[^/?]*#i', '', $request_uri );
+			}
+
+			return ltrim( $request_uri, '/' );
 		}
 
 		/**

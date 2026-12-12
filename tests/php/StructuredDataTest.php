@@ -8,6 +8,7 @@
 namespace BreadcrumbBlock\Tests;
 
 use BreadcrumbBlock\Breadcrumbs;
+use Brain\Monkey;
 
 /**
  * Schema.org BreadcrumbList generation and output.
@@ -67,6 +68,7 @@ class StructuredDataTest extends TestCase {
 		$_SERVER['HTTP_HOST']   = 'example.org';
 		$_SERVER['REQUEST_URI'] = '/current/';
 		$_SERVER['HTTPS']       = 'on';
+		Monkey\Functions\when( 'home_url' )->justReturn( 'https://example.org' );
 
 		$breadcrumbs = Breadcrumbs::get_instance();
 		$breadcrumbs->parse_args( [] );
@@ -76,6 +78,48 @@ class StructuredDataTest extends TestCase {
 		$data = $this->get_property( $breadcrumbs, 'structured_data' );
 
 		$this->assertSame( 'https://example.org/current/', $data['itemListElement'][0]['item']['@id'] );
+	}
+
+	/**
+	 * The current URL keeps the request path and query, whatever shape
+	 * wp_parse_url() returns (array on PHP 8, ArrayAccess with the polyfill).
+	 *
+	 * @return void
+	 */
+	public function test_current_url_follows_the_request_path_and_query() {
+		$cases = [
+			[ 'https://example.org', '/current/', 'https://example.org/current/' ],
+			[ 'https://example.org', '/current/?a=1', 'https://example.org/current/?a=1' ],
+			[ 'https://example.org/blog', '/blog/current/', 'https://example.org/blog/current/' ],
+			[ 'https://example.org/', '/', 'https://example.org/' ],
+			[ 'https://example.org', 'https://evil.example/x', 'https://example.org/x' ],
+		];
+
+		foreach ( [ 'array', 'object' ] as $shape ) {
+			Monkey\Functions\when( 'wp_parse_url' )->alias(
+				static function ( $url, $component = -1 ) use ( $shape ) {
+					$parts = parse_url( $url, $component ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Mocking the wrapper itself.
+
+					return 'object' === $shape && is_array( $parts ) ? new \ArrayObject( $parts ) : $parts;
+				}
+			);
+
+			foreach ( $cases as $case ) {
+				Monkey\Functions\when( 'home_url' )->justReturn( $case[0] );
+
+				$breadcrumbs = Breadcrumbs::get_instance();
+				$breadcrumbs->parse_args( [] );
+				$_SERVER['REQUEST_URI'] = $case[1];
+
+				$breadcrumbs->add_item( 'Current', '' );
+				$breadcrumbs->generate_breadcrumb_structured_data( $breadcrumbs );
+
+				$data = $this->get_property( $breadcrumbs, 'structured_data' );
+				$this->assertSame( $case[2], $data['itemListElement'][0]['item']['@id'], 'shape: ' . $shape . ', uri: ' . $case[1] );
+			}
+		}
+
+		unset( $_SERVER['REQUEST_URI'] );
 	}
 
 	/**
