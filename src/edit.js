@@ -25,6 +25,11 @@ import { useEffect } from "@wordpress/element";
 import "./editor.scss";
 
 /**
+ * Internal dependencies
+ */
+import { sanitizeGap } from "./gap";
+
+/**
  * @typedef {import('@wordpress/element').WPElement} WPElement
  */
 
@@ -133,6 +138,7 @@ export default function Edit({
   ];
 
   const gapLabel = __("Gap", "breadcrumb-block");
+  const safeGap = sanitizeGap(gap);
   const separatorLabel = __("Separator", "breadcrumb-block");
   const hideHomePageLabel = __("Hide home page link", "breadcrumb-block");
   const currentPageLabel = __("Hide current page link", "breadcrumb-block");
@@ -439,9 +445,7 @@ export default function Edit({
       )}
       <div
         {...useBlockProps({
-          style: {
-            "--bb--crumb-gap": gap,
-          },
+          style: safeGap ? { "--bb--crumb-gap": safeGap } : {},
           className: clsx({
             "hide-current-page": hideCurrentPage,
             "hide-home-page": hideHomePage,
