@@ -26,7 +26,7 @@ Constructor hooks:
 3. `reset()` - clears old items (important: the instance is a singleton shared across renders).
 4. `generate()` - builds `$items` from the current query.
 5. Renders the trail HTML. Each item name goes through `encode_shortcode_brackets()` so no shortcode can be found in it. The separator is resolved once per trail and shared by every item: an unchanged attribute keeps its strict handling, while a value changed by `breadcrumb_block_get_args` goes through `prepare_custom_separator()` and the general SVG allowlist.
-6. Applies `breadcrumb_block_strip_shortcodes` (default `false`; return `true` to run `strip_shortcodes()` on the markup).
+6. Applies the deprecated `breadcrumb_block_strip_shortcodes` filter (default `false`; return `true` to run `strip_shortcodes()` on the markup). Item names and separators are always neutralised, so the hook is no longer needed for shortcode safety; it will be removed in 2.0.0.
 7. Applies `breadcrumb_block_get_breadcrumb_trail` filter on the final HTML.
 8. Fires `breadcrumb_block_render_breadcrumb_trail` action (triggers structured data generation).
 9. Returns the string, or echoes it (and returns an empty string) when `$args['echo']` is `true`.

@@ -342,8 +342,19 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 				);
 			}
 
-			// Allow the ability to remove the shortcodes from the breadcrumb.
-			if ( apply_filters( 'breadcrumb_block_strip_shortcodes', false, $this ) ) {
+			/**
+			 * Filter: strip shortcode tags from the trail markup.
+			 *
+			 * @deprecated 1.2.3 Item names and separators are always neutralised,
+			 *             so this filter is no longer needed for shortcode
+			 *             safety. It will be removed in 2.0.0.
+			 *
+			 * @param bool        $strip_shortcodes Whether to strip shortcodes. Default false.
+			 * @param Breadcrumbs $breadcrumbs      The breadcrumbs instance.
+			 */
+			$strip_shortcodes = apply_filters( 'breadcrumb_block_strip_shortcodes', false, $this );
+
+			if ( $strip_shortcodes ) {
 				$breadcrumb = strip_shortcodes( $breadcrumb );
 			}
 

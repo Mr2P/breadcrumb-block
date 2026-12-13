@@ -187,6 +187,7 @@ You can use it in the Block Editor, Site Editor, and template files.
 * Security - Render only known separator presets in the editor preview instead of injecting stored SVG markup
 * Fixed    - A non-text label or home text value no longer causes a fatal error
 * Fixed    - Separator icon options expose an accessible name in the editor
+* Deprecated - `breadcrumb_block_strip_shortcodes`: item names and separators are always neutralised, so the hook is no longer needed for shortcode safety and will be removed in 2.0.0
 
 = 1.2.2 =
 *Release Date - 02 December 2026*
