@@ -2,9 +2,8 @@
 /**
  * Tests for separator output safety.
  *
- * The separator is a block attribute, and the block output is passed to
- * do_shortcode() inside post content. Only the SVG presets the editor offers
- * may render as markup; every other value must be escaped text.
+ * Only the separator stored in block markup is untrusted. A separator supplied
+ * later by a developer filter is the developer's responsibility.
  *
  * @package BreadcrumbBlock\Tests
  */
@@ -14,22 +13,31 @@ namespace BreadcrumbBlock\Tests;
 use Brain\Monkey;
 
 /**
- * Separator escaping and preset matching.
+ * Block attribute sanitizing and trusted filter input.
  */
 class SeparatorSecurityTest extends TestCase {
 
 	/**
-	 * Render a non-current item so the separator is printed.
+	 * Render the block and return the markup inside its separator span.
 	 *
-	 * @param string $separator The separator attribute.
+	 * @param string $separator The stored separator attribute.
 	 * @return string
 	 */
-	private function separator_markup( string $separator ): string {
+	private function block_separator_markup( string $separator ): string {
 		$this->stub_query_conditionals( [ 'is_home' ] );
 		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
 		Monkey\Functions\when( 'single_post_title' )->justReturn( 'Blog' );
+		Monkey\Functions\when( 'get_block_wrapper_attributes' )->justReturn( '' );
 
-		$markup = \Stubbed_Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => $separator ] );
+		$markup = \BreadcrumbBlock\breadcrumb_block_render_block(
+			[
+				'gap'       => '.4em',
+				'separator' => $separator,
+				'labels'    => [],
+			],
+			'',
+			new \WP_Block()
+		);
 
 		if ( ! preg_match( '#<span class="sep">(.*?)</span>#s', $markup, $matches ) ) {
 			return '';
@@ -39,14 +47,43 @@ class SeparatorSecurityTest extends TestCase {
 	}
 
 	/**
-	 * The SVG values the editor stores, read from the block source.
+	 * Return a separator supplied through breadcrumb_block_get_args.
+	 *
+	 * @param string $separator The filter-supplied separator.
+	 * @return string
+	 */
+	private function filter_separator_markup( string $separator ): string {
+		$this->stub_query_conditionals( [ 'is_home' ] );
+		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
+		Monkey\Functions\when( 'single_post_title' )->justReturn( 'Blog' );
+		$this->override_apply_filters(
+			static function ( $hook_name, $value ) use ( $separator ) {
+				if ( 'breadcrumb_block_get_args' === $hook_name ) {
+					$value['separator'] = $separator;
+				}
+
+				return $value;
+			}
+		);
+
+		$markup = \Stubbed_Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => '/' ] );
+
+		if ( ! preg_match( '#<span class="sep">(.*?)</span>#s', $markup, $matches ) ) {
+			return '';
+		}
+
+		return $matches[1];
+	}
+
+	/**
+	 * The SVG values the editor stores, read from the preset source.
 	 *
 	 * @return string[]
 	 */
 	private function editor_preset_values(): array {
-		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/edit.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the editor source in a unit test.
+		$source = (string) file_get_contents( dirname( __DIR__, 2 ) . '/src/separators.js' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the editor source in a unit test.
 
-		preg_match_all( '/value:\s*`(<svg.*?<\/svg>)`/s', $source, $matches );
+		preg_match_all( "/value:\s*'([^']+)'/", $source, $matches );
 
 		return array_values(
 			array_filter(
@@ -57,7 +94,7 @@ class SeparatorSecurityTest extends TestCase {
 	}
 
 	/**
-	 * Every SVG preset the editor offers must still render as an icon.
+	 * Every SVG preset the editor offers must render as an icon.
 	 *
 	 * @return void
 	 */
@@ -67,7 +104,7 @@ class SeparatorSecurityTest extends TestCase {
 		$this->assertCount( 3, $presets );
 
 		foreach ( $presets as $preset ) {
-			$markup = $this->separator_markup( $preset );
+			$markup = $this->block_separator_markup( $preset );
 
 			$this->assertStringContainsString( '<svg', $markup, 'preset: ' . $preset );
 			$this->assertStringNotContainsString( '&lt;', $markup, 'preset: ' . $preset );
@@ -83,19 +120,19 @@ class SeparatorSecurityTest extends TestCase {
 		$presets = $this->editor_preset_values();
 		$legacy  = (string) preg_replace( '/></', '>    <', $presets[0] );
 
-		$markup = $this->separator_markup( $legacy );
+		$markup = $this->block_separator_markup( $legacy );
 
 		$this->assertStringContainsString( '<svg', $markup );
 		$this->assertStringNotContainsString( '&lt;', $markup );
 	}
 
 	/**
-	 * Free HTML in the separator attribute must not reach the page.
+	 * Free HTML in the stored separator attribute must not reach the page.
 	 *
 	 * @return void
 	 */
 	public function test_markup_separator_is_escaped() {
-		$markup = $this->separator_markup( '<script>alert(1)</script>' );
+		$markup = $this->block_separator_markup( '<script>alert(1)</script>' );
 
 		$this->assertStringNotContainsString( '<script', $markup );
 		$this->assertStringContainsString( '&lt;script&gt;', $markup );
@@ -107,19 +144,19 @@ class SeparatorSecurityTest extends TestCase {
 	 * @return void
 	 */
 	public function test_svg_with_event_handler_is_escaped() {
-		$markup = $this->separator_markup( '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>' );
+		$markup = $this->block_separator_markup( '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>' );
 
 		$this->assertStringNotContainsString( '<svg', $markup );
 		$this->assertStringContainsString( '&lt;svg', $markup );
 	}
 
 	/**
-	 * A shortcode in the separator must not survive into the block output.
+	 * A shortcode in the stored separator must not survive into the block output.
 	 *
 	 * @return void
 	 */
 	public function test_shortcode_separator_is_neutralised() {
-		$markup = $this->separator_markup( '[gallery ids=1]' );
+		$markup = $this->block_separator_markup( '[gallery ids=1]' );
 
 		$this->assertStringNotContainsString( '[', $markup );
 		$this->assertStringContainsString( '&#91;gallery', $markup );
@@ -131,8 +168,48 @@ class SeparatorSecurityTest extends TestCase {
 	 * @return void
 	 */
 	public function test_entity_separator_is_preserved() {
-		$markup = $this->separator_markup( '&raquo;' );
+		$markup = $this->block_separator_markup( '&raquo;' );
 
 		$this->assertStringContainsString( '&raquo;', $markup );
+	}
+
+	/**
+	 * A filter can supply an SVG that is not one of the editor presets.
+	 *
+	 * The general SVG allowlist keeps its safe drawing and accessibility
+	 * attributes instead of applying the strict stored-attribute preset match.
+	 *
+	 * @return void
+	 */
+	public function test_filter_supplied_svg_uses_the_general_svg_allowlist() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" role="img" aria-label="Next"><path fill="none" stroke="currentColor" d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->filter_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'role="img"', $markup );
+		$this->assertStringContainsString( 'aria-label="Next"', $markup );
+		$this->assertStringContainsString( 'stroke="currentColor"', $markup );
+		$this->assertStringContainsString( 'd="M1 1 L7 7"', $markup );
+		$this->assertStringNotContainsString( '&lt;', $markup );
+	}
+
+	/**
+	 * Dangerous markup is removed even when a developer filter supplies the SVG.
+	 *
+	 * @return void
+	 */
+	public function test_filter_supplied_svg_removes_dangerous_markup() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" onload="alert(1)"><script>alert(1)</script><a href="https://example.com"><path d="M8 8" /></a><path style="fill:red" d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->filter_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'd="M1 1 L7 7"', $markup );
+		$this->assertStringNotContainsString( '<script', $markup );
+		$this->assertStringNotContainsString( 'onload', $markup );
+		$this->assertStringNotContainsString( '<a', $markup );
+		$this->assertStringNotContainsString( 'href', $markup );
+		$this->assertStringNotContainsString( 'style=', $markup );
 	}
 }
