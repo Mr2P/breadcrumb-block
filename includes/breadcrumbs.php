@@ -236,7 +236,15 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			// Parse labels.
 			$this->args['labels'] = $this->parse_labels( $this->args['labels'] );
 
-			return apply_filters( 'breadcrumb_block_get_args', $this->args );
+			$this->args = apply_filters( 'breadcrumb_block_get_args', $this->args );
+
+			// A filter can return anything: labels go through the defaults
+			// again so a trail never receives a non-string label.
+			$labels = $this->args['labels'] ?? [];
+
+			$this->args['labels'] = $this->parse_labels( is_array( $labels ) ? $labels : [] );
+
+			return $this->args;
 		}
 
 		/**
@@ -262,9 +270,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			];
 
 			foreach ( $default_labels as $key => $default_label ) {
-				if ( empty( $labels[ $key ] ) ) {
+				if ( empty( $labels[ $key ] ) || ! is_scalar( $labels[ $key ] ) ) {
 					$labels[ $key ] = $default_label;
+					continue;
 				}
+
+				$labels[ $key ] = (string) $labels[ $key ];
 			}
 
 			return $labels;
@@ -475,7 +486,10 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 * Front page trail.
 		 */
 		protected function add_crumbs_front_page(): void {
-			$this->add_item( apply_filters( 'breadcrumb_block_home_text', $this->args['labels']['home'] ), esc_url( user_trailingslashit( apply_filters( 'breadcrumb_block_home_url', home_url() ) ) ), [ 'rel' => 'home' ], [ 'type' => 'front_page' ] );
+			$home_text = apply_filters( 'breadcrumb_block_home_text', $this->args['labels']['home'] );
+			$home_text = is_scalar( $home_text ) ? (string) $home_text : $this->args['labels']['home'];
+
+			$this->add_item( $home_text, esc_url( user_trailingslashit( apply_filters( 'breadcrumb_block_home_url', home_url() ) ) ), [ 'rel' => 'home' ], [ 'type' => 'front_page' ] );
 		}
 
 		/**
