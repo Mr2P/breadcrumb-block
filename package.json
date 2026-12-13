@@ -24,8 +24,7 @@
     "test:e2e": "playwright test --config tests/playwright.config.ts",
     "test:e2e:gifs": "node tests/e2e/make-gifs.mjs",
     "e2e:proofs": "yarn test:e2e && yarn test:e2e:gifs",
-    "verify": "yarn lint && yarn test && yarn build",
-    "make-pot": "wp i18n make-pot . languages/breadcrumb-block.pot"
+    "verify": "yarn lint && yarn test && yarn build"
   },
   "devDependencies": {
     "@playwright/test": "^1.65.1",

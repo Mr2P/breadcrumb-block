@@ -75,7 +75,6 @@ yarn build
 | `yarn bump:patch\|minor\|major`  | Bump version in `package.json` and all `*.php` files. Supports `--dry`, `--verbose`.                   |
 | `yarn git-tag`                   | Commit, create annotated tag `v{version}` and push the tag to origin (maintainers only).               |
 | `yarn plugin-zip`                | Build a distributable plugin zip.                                                                      |
-| `yarn make-pot`                  | Generate the POT translation file.                                                                     |
 
 PHP unit tests run with PHPUnit 9 + Brain Monkey: pure unit tests, with no WordPress boot or database. The bootstrap is `tests/php/bootstrap.php`; the base test case (`tests/php/TestCase.php`) stubs query conditionals (`stub_query_conditionals`) and filters (`override_apply_filters`). Verify PHP changes with `yarn test:php` plus `composer run lint:wpcs`.
 
