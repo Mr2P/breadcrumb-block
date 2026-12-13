@@ -185,12 +185,9 @@ You can use it in the Block Editor, Site Editor, and template files.
 * Added    - A "Separator value" field in the block settings: it holds the text or SVG markup between the items, and picking a preset fills it
 * Improved - Separator presets are shared between the sidebar and editor preview, and values saved with whitespace between tags keep working
 * Improved - A custom SVG separator in the block markup renders as an icon, so it no longer needs a PHP filter
-* Security - Encode shortcode brackets in breadcrumb names, so a search term or filter value can not execute a shortcode in the block output
-* Security - Check the edited object in the protected meta authorization callbacks
-* Security - Sanitize the gap attribute and reject non-string separators or non-array labels before rendering
-* Security - Allowlist item attribute names and derive linkless JSON-LD item URLs from `home_url()`, so stored or visitor input cannot inject attributes or a host domain
-* Security - Sanitize the separator the same way wherever it comes from: the value stored in the block markup and a value supplied by `breadcrumb_block_get_args` both keep safe drawing attributes only, and everything else is escaped text
-* Security - The editor preview parses a custom separator with the same allowlist and renders it with React elements, instead of injecting stored SVG markup
+* Improved - The selected separator preset is cleared when the separator value no longer matches a preset
+* Security - Sanitize the separator the same way wherever it comes from: the value stored in the block markup and a value supplied by `breadcrumb_block_get_args` both keep safe drawing attributes only, everything else is escaped text, and the editor preview parses it with the same allowlist
+* Security - Escape shortcode brackets in breadcrumb names, allowlist item attribute names, sanitize the gap and labels, check the edited object in the protected meta callbacks, and derive linkless JSON-LD item URLs from `home_url()`
 * Fixed    - A non-text label or home text value no longer causes a fatal error
 * Fixed    - Separator icon options expose an accessible name in the editor
 * Deprecated - `breadcrumb_block_strip_shortcodes`: item names and separators are always neutralised, so the hook is no longer needed for shortcode safety and will be removed in 2.0.0
