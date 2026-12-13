@@ -27,7 +27,7 @@ class HardeningTest extends TestCase {
 	private function remove_query_arg_stub() {
 		return static function ( $key, $query = false ) {
 			if ( false === $query ) {
-				$query = $_SERVER['REQUEST_URI'] ?? '';
+				$query = isset( $_SERVER['REQUEST_URI'] ) ? sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ) ) : '';
 			}
 
 			$parts = explode( '?', $query, 2 );
@@ -51,7 +51,12 @@ class HardeningTest extends TestCase {
 	 */
 	private function stub_search_context() {
 		$this->stub_query_conditionals( [ 'is_search' ] );
-		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
+		// Mirrors WordPress: the path is added to the site URL.
+		Monkey\Functions\when( 'home_url' )->alias(
+			static function ( $path = '' ) {
+				return 'http://example.org' . ( '' !== $path ? '/' . ltrim( $path, '/' ) : '/' );
+			}
+		);
 		Monkey\Functions\when( 'get_search_query' )->justReturn( 'travel' );
 		Monkey\Functions\when( 'get_query_var' )->justReturn( 2 );
 		Monkey\Functions\when( 'remove_query_arg' )->alias( $this->remove_query_arg_stub() );
@@ -97,6 +102,32 @@ class HardeningTest extends TestCase {
 	}
 
 	/**
+	 * A site in a subdirectory does not get the path twice in the search
+	 * link.
+	 *
+	 * @return void
+	 */
+	public function test_search_trail_link_on_a_site_in_a_subdirectory() {
+		$_SERVER['REQUEST_URI'] = '/blog/?s=travel';
+
+		$this->stub_query_conditionals( [ 'is_search' ] );
+		Monkey\Functions\when( 'home_url' )->alias(
+			static function ( $path = '' ) {
+				return 'http://example.org/blog' . ( '' !== $path ? '/' . ltrim( $path, '/' ) : '/' );
+			}
+		);
+		Monkey\Functions\when( 'get_search_query' )->justReturn( 'travel' );
+		Monkey\Functions\when( 'get_query_var' )->justReturn( 2 );
+		Monkey\Functions\when( 'remove_query_arg' )->alias( $this->remove_query_arg_stub() );
+
+		$breadcrumbs = Breadcrumbs::get_instance();
+		$breadcrumbs->get_breadcrumb_trail( [] );
+		$items = $breadcrumbs->get_items();
+
+		$this->assertSame( 'http://example.org/blog/?s=travel', $items[1][1] );
+	}
+
+	/**
 	 * A filter that returns a broken item must not take the front end down.
 	 *
 	 * @return void
@@ -130,7 +161,7 @@ class HardeningTest extends TestCase {
 	public function test_non_array_item_from_a_filter_does_not_break_the_trail() {
 		$this->override_apply_filters(
 			static function ( $hook_name, $value ) {
-				if ( 'breadcrumb_block_get_item' === $hook_name ) {
+				if ( 'breadcrumb_block_get_item' === $hook_name && 'Blog' === $value[0] ) {
 					return 'not-an-item';
 				}
 
@@ -144,7 +175,9 @@ class HardeningTest extends TestCase {
 
 		$markup = Breadcrumbs::get_instance()->get_breadcrumb_trail( [] );
 
-		$this->assertStringContainsString( 'breadcrumb-items', $markup );
+		// The broken item is dropped, the rest of the trail is rendered.
+		$this->assertStringContainsString( 'Home', $markup );
+		$this->assertStringNotContainsString( 'Blog', $markup );
 	}
 
 	/**

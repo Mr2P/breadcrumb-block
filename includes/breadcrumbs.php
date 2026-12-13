@@ -108,7 +108,11 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			// Add the ability to remove an item from the crumbs.
 			if ( $item ) {
-				$this->items[] = $item;
+				// A filter may return anything: an item that is not an array
+				// is dropped instead of breaking the trail.
+				if ( is_array( $item ) ) {
+					$this->items[] = $item;
+				}
 			}
 		}
 
@@ -490,7 +494,9 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			$attributes = '';
 
 			if ( ! empty( $crumb[2] ) ) {
-				$attrs = $crumb[2];
+				// The attributes come from a filter: only an array of them can
+				// be rendered.
+				$attrs = is_array( $crumb[2] ) ? $crumb[2] : [];
 				if ( 'home' === ( $attrs['rel'] ?? '' ) ) {
 					$item_classes[] = 'breadcrumb-item--home';
 					unset( $attrs['rel'] );
@@ -651,7 +657,10 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 * @return bool
 		 */
 		private function has_drawable_content( string $svg ): bool {
-			$content = (string) preg_replace( '/^<svg[\s>][^>]*>/i', '', $svg );
+			// The root tag ends at its own ">": the attribute run must not run
+			// past it, or the first drawing element is swallowed and an SVG
+			// without attributes is taken for an empty icon.
+			$content = (string) preg_replace( '/^<svg(?:\s[^<>]*)?>/i', '', $svg );
 			$content = (string) preg_replace( '/<\/svg\s*>$/i', '', $content );
 			$content = (string) preg_replace( '/<title\b[^>]*>.*?<\/title\s*>/is', '', $content );
 			$content = (string) preg_replace( '/<\/?(?:g|svg)\b[^>]*>/i', '', $content );
@@ -1257,9 +1266,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			$userdata = get_userdata( $author );
 
+			// The author may not exist: the trail shows the label without a name.
+			$author_name = isset( $userdata->display_name ) ? $userdata->display_name : '';
+
 			$this->add_item(
 				/* translators: %s: author name */
-				$this->interpolate_label( $this->args['labels']['author'], $userdata->display_name ),
+				$this->interpolate_label( $this->args['labels']['author'], $author_name ),
 				'',
 				[],
 				[
@@ -1301,8 +1313,32 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 */
 		protected function search_trail(): void {
 			if ( is_search() ) {
-				$this->add_item( $this->interpolate_label( $this->args['labels']['searchResult'], get_search_query() ), remove_query_arg( 'paged' ), [], [ 'type' => 'search' ] );
+				$this->add_item(
+					$this->interpolate_label( $this->args['labels']['searchResult'], get_search_query() ),
+					$this->get_search_url(),
+					[],
+					[ 'type' => 'search' ]
+				);
 			}
+		}
+
+		/**
+		 * The URL of the search results page.
+		 *
+		 * The link is rooted at the site URL: the request only contributes its
+		 * path and query, so a forged request can not turn the crumb into a
+		 * link to another host.
+		 *
+		 * @return string The search results URL.
+		 */
+		private function get_search_url(): string {
+			$relative_uri = $this->get_site_relative_uri();
+
+			if ( '' === $relative_uri ) {
+				return home_url( '/' );
+			}
+
+			return remove_query_arg( 'paged', home_url( '/' . $relative_uri ) );
 		}
 
 		/**
@@ -1371,6 +1407,26 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 */
 		private function get_current_url(): string {
 			$site_url     = home_url();
+			$relative_uri = $this->get_site_relative_uri();
+
+			// No request to read means the site URL is the current location.
+			if ( '' === $relative_uri ) {
+				return esc_url_raw( $site_url );
+			}
+
+			return esc_url_raw( rtrim( $site_url, '/' ) . '/' . $relative_uri );
+		}
+
+		/**
+		 * Get the path and query of the request, relative to the site URL.
+		 *
+		 * The path of the site URL is the base the request path is relative
+		 * to, so a site in a subdirectory does not get the path twice.
+		 *
+		 * @return string The request path and query without a leading slash.
+		 */
+		private function get_site_relative_uri(): string {
+			$site_url     = home_url();
 			$relative_uri = (string) $this->get_relative_uri();
 
 			// The path of the site URL is the base the request path is relative to.
@@ -1381,14 +1437,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 				$relative_uri = substr( $relative_uri, strlen( $site_path ) );
 			}
 
-			$relative_uri = ltrim( $relative_uri, '/' );
-
-			// No request to read means the site URL is the current location.
-			if ( '' === $relative_uri ) {
-				return esc_url_raw( $site_url );
-			}
-
-			return esc_url_raw( rtrim( $site_url, '/' ) . '/' . $relative_uri );
+			return ltrim( $relative_uri, '/' );
 		}
 
 		/**
@@ -1423,12 +1472,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 */
 		public function output_structured_data(): void {
 			if ( $this->structured_data ) {
-				echo '<script type="application/ld+json">' . _wp_specialchars( // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-					wp_json_encode( $this->structured_data ),
-					ENT_NOQUOTES,  // ENT_QUOTES, Escape quotes in attribute nodes only.
-					'UTF-8',       // json_encode() outputs UTF-8 (really just ASCII), not the blog's charset.
-					true           // Double escape entities: `&amp;` -> `&amp;amp;`.
-				) . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				// The JSON is printed as it is: a script block is raw text, so HTML
+				// entities in it are never decoded and the structured data would
+				// show the escaped text instead of the text the visitor sees.
+				// JSON_HEX_TAG encodes the angle brackets, so no name can close
+				// the script tag, and the JSON parser returns the exact text.
+				echo '<script type="application/ld+json">' . wp_json_encode( $this->structured_data, JSON_HEX_TAG ) . '</script>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 		}
 

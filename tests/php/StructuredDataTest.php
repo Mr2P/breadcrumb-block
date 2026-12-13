@@ -144,7 +144,13 @@ class StructuredDataTest extends TestCase {
 		$output = ob_get_clean();
 
 		$this->assertStringContainsString( '"name":"Tips & Tricks"', $output );
-		$this->assertStringNotContainsString( '&', $output );
+
+		// The script holds JSON, not HTML: the name is the text itself.
+		$json = substr( $output, strlen( '<script type="application/ld+json">' ), -strlen( '</script>' ) );
+		$data = json_decode( $json, true );
+
+		$this->assertSame( 'Tips & Tricks', $data['itemListElement'][0]['item']['name'] );
+		$this->assertStringNotContainsString( htmlspecialchars( '&', ENT_NOQUOTES ), $output );
 	}
 
 	/**

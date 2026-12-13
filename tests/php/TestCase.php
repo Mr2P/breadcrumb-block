@@ -66,10 +66,10 @@ abstract class TestCase extends PHPUnitTestCase {
 		// Mirrors WordPress: the characters are escaped, the entities are not
 		// decoded again, and the quotes are left alone for ENT_NOQUOTES.
 		Monkey\Functions\when( '_wp_specialchars' )->alias(
-			static function ( $string, $quote_style = ENT_NOQUOTES, $charset = false, $double_encode = false ) {
-				$string = (string) $string;
+			static function ( $text, $quote_style = ENT_NOQUOTES, $charset = false, $double_encode = false ) {
+				$text = (string) $text;
 
-				if ( '' === $string ) {
+				if ( '' === $text ) {
 					return '';
 				}
 
@@ -77,11 +77,16 @@ abstract class TestCase extends PHPUnitTestCase {
 					$charset = 'UTF-8';
 				}
 
-				if ( ! preg_match( '/[&<>"\']/', $string ) ) {
-					return $string;
+				if ( ! preg_match( '/[&<>"\']/', $text ) ) {
+					return $text;
 				}
 
-				return htmlspecialchars( $string, $quote_style, $charset, $double_encode );
+				return htmlspecialchars( $text, $quote_style, $charset, $double_encode );
+			}
+		);
+		Monkey\Functions\when( 'sanitize_text_field' )->alias(
+			static function ( $text ) {
+				return trim( strip_tags( (string) $text ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Mocking the wrapper itself.
 			}
 		);
 		Monkey\Functions\when( 'wp_kses' )->alias( 'BreadcrumbBlock\Tests\kses_stub' );
@@ -93,6 +98,18 @@ abstract class TestCase extends PHPUnitTestCase {
 
 		Monkey\Functions\stubTranslationFunctions();
 		Monkey\Functions\stubEscapeFunctions();
+
+		// Mirrors WordPress: the characters that are not allowed in a URL are
+		// dropped and a URL without a scheme is left as it is. The Brain
+		// Monkey stub adds a scheme, which would hide a link that takes its
+		// host from the request.
+		Monkey\Functions\when( 'esc_url_raw' )->alias(
+			static function ( $url ) {
+				$url = str_replace( ' ', '%20', ltrim( (string) $url ) );
+
+				return (string) preg_replace( '|[^a-z0-9-~+_.?#=!&;,/:%@$\|*\'()\[\]\\x80-\\xff]|i', '', $url );
+			}
+		);
 
 		$this->reset_singleton();
 	}

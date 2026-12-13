@@ -111,6 +111,32 @@ describe("separator sanitizing", () => {
     expect(tree.children[0].children).toEqual(["Next page"]);
   });
 
+  it("keeps the drawing data of an SVG without attributes on the root", () => {
+    const tree = sanitizeSeparatorSvg('<svg><path d="M2 2 L8 8"/></svg>');
+
+    expect(tree).not.toBeNull();
+    expect(tree.name).toBe("svg");
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("path");
+    expect(tree.children[0].attributes.d).toBe("M2 2 L8 8");
+  });
+
+  it("keeps the drawing data of an SVG without attributes inside a group", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg><g><path d="M2 2 L8 8"/></g></svg>'
+    );
+
+    expect(tree).not.toBeNull();
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("g");
+    expect(tree.children[0].children[0].name).toBe("path");
+  });
+
+  it("returns null for an SVG that draws nothing", () => {
+    expect(sanitizeSeparatorSvg("<svg><title>Next</title></svg>")).toBeNull();
+    expect(sanitizeSeparatorSvg("<svg></svg>")).toBeNull();
+  });
+
   it("returns null for a value that is not an SVG", () => {
     expect(sanitizeSeparatorSvg("/")).toBeNull();
     expect(sanitizeSeparatorSvg("<script>alert(1)</script>")).toBeNull();
