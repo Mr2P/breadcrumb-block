@@ -32,8 +32,6 @@ if ( ! class_exists( Primary_Term::class ) ) {
 		public static function init(): void {
 			// Post meta for every public post type.
 			foreach ( get_post_types( [ 'public' => true ] ) as $post_type ) {
-				$post_type_object = get_post_type_object( $post_type );
-
 				register_post_meta(
 					$post_type,
 					self::META_KEY,
@@ -43,10 +41,23 @@ if ( ! class_exists( Primary_Term::class ) ) {
 						'default'           => 0,
 						'sanitize_callback' => 'absint',
 						'show_in_rest'      => true,
-						'auth_callback'     => static fn (): bool => (bool) ( $post_type_object && current_user_can( $post_type_object->cap->edit_posts ) ),
+						'auth_callback'     => [ self::class, 'can_edit_post_meta' ],
 					]
 				);
 			}
+		}
+
+		/**
+		 * Authorization callback for the primary term meta.
+		 *
+		 * @param bool   $allowed  Whether the user can edit the meta.
+		 * @param string $meta_key Meta key.
+		 * @param int    $post_id  Post ID.
+		 *
+		 * @return bool
+		 */
+		public static function can_edit_post_meta( $allowed = false, string $meta_key = '', int $post_id = 0 ): bool {
+			return current_user_can( 'edit_post', $post_id );
 		}
 	}
 }

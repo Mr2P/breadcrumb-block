@@ -32,8 +32,6 @@ if ( ! class_exists( Short_Title::class ) ) {
 		public static function init(): void {
 			// Post meta for every public post type.
 			foreach ( get_post_types( [ 'public' => true ] ) as $post_type ) {
-				$post_type_object = get_post_type_object( $post_type );
-
 				register_post_meta(
 					$post_type,
 					self::META_KEY,
@@ -43,15 +41,13 @@ if ( ! class_exists( Short_Title::class ) ) {
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
 						'show_in_rest'      => true,
-						'auth_callback'     => static fn (): bool => (bool) ( $post_type_object && current_user_can( $post_type_object->cap->edit_posts ) ),
+						'auth_callback'     => [ self::class, 'can_edit_post_meta' ],
 					]
 				);
 			}
 
 			// Term meta for every public taxonomy, plus the term form fields.
 			foreach ( get_taxonomies( [ 'public' => true ] ) as $taxonomy ) {
-				$taxonomy_object = get_taxonomy( $taxonomy );
-
 				register_term_meta(
 					$taxonomy,
 					self::META_KEY,
@@ -60,7 +56,7 @@ if ( ! class_exists( Short_Title::class ) ) {
 						'single'            => true,
 						'default'           => '',
 						'sanitize_callback' => 'sanitize_text_field',
-						'auth_callback'     => static fn (): bool => (bool) ( $taxonomy_object && current_user_can( $taxonomy_object->cap->manage_terms ) ),
+						'auth_callback'     => [ self::class, 'can_edit_term_meta' ],
 					]
 				);
 
@@ -69,6 +65,32 @@ if ( ! class_exists( Short_Title::class ) ) {
 				add_action( "created_{$taxonomy}", [ self::class, 'save_term_field' ] );
 				add_action( "edited_{$taxonomy}", [ self::class, 'save_term_field' ] );
 			}
+		}
+
+		/**
+		 * Authorization callback for the short title post meta.
+		 *
+		 * @param bool   $allowed  Whether the user can edit the meta.
+		 * @param string $meta_key Meta key.
+		 * @param int    $post_id  Post ID.
+		 *
+		 * @return bool
+		 */
+		public static function can_edit_post_meta( $allowed = false, string $meta_key = '', int $post_id = 0 ): bool {
+			return current_user_can( 'edit_post', $post_id );
+		}
+
+		/**
+		 * Authorization callback for the short title term meta.
+		 *
+		 * @param bool   $allowed  Whether the user can edit the meta.
+		 * @param string $meta_key Meta key.
+		 * @param int    $term_id  Term ID.
+		 *
+		 * @return bool
+		 */
+		public static function can_edit_term_meta( $allowed = false, string $meta_key = '', int $term_id = 0 ): bool {
+			return current_user_can( 'edit_term', $term_id );
 		}
 
 		/**
