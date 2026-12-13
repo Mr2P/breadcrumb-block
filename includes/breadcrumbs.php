@@ -391,6 +391,66 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		}
 
 		/**
+		 * Build the safe markup for the separator.
+		 *
+		 * The separator is a block attribute, so it can not be trusted as HTML:
+		 * only the SVG presets the editor offers render as icons. Every other
+		 * value is escaped text, which also keeps a shortcode out of the output.
+		 *
+		 * @param string $separator The separator attribute.
+		 * @return string
+		 */
+		private function get_separator_markup( string $separator ): string {
+			$separator = trim( $separator );
+
+			if ( $this->is_allowed_separator_svg( $separator ) ) {
+				return $this->normalize_separator_svg( $separator );
+			}
+
+			return $this->escape_separator_text( $separator );
+		}
+
+		/**
+		 * Check whether the value is one of the inline SVG separators the editor offers.
+		 *
+		 * @param string $separator The separator attribute.
+		 * @return bool
+		 */
+		private function is_allowed_separator_svg( string $separator ): bool {
+			return 1 === preg_match(
+				'/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">(?:<path (?:(?:d|fill-rule|clip-rule)="[A-Za-z0-9 ,.\-]+"\s*)+(?:\/>|><\/path>))+<\/svg>$/',
+				$this->normalize_separator_svg( $separator )
+			);
+		}
+
+		/**
+		 * Normalize a stored SVG separator before the preset match.
+		 *
+		 * The previous editor serialised the same presets with whitespace
+		 * between the tags, so a saved block keeps that value: the whitespace
+		 * is not content, and dropping it lets the value match the preset.
+		 *
+		 * @param string $svg The separator attribute.
+		 * @return string
+		 */
+		private function normalize_separator_svg( string $svg ): string {
+			return (string) preg_replace( '/>\s+</', '><', trim( $svg ) );
+		}
+
+		/**
+		 * Escape a separator that is not an icon.
+		 *
+		 * @param string $separator The separator text.
+		 * @return string
+		 */
+		private function escape_separator_text( string $separator ): string {
+			// Keep a separator given as an entity (e.g. &raquo;) as a single entity.
+			$escaped = htmlspecialchars( trim( $separator ), ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
+
+			return $this->encode_shortcode_brackets( $escaped );
+		}
+
+		/**
 		 * Insert a value into a label.
 		 *
 		 * The label comes from the block attributes or a filter, so it is not
@@ -449,7 +509,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			}
 
 			if ( $item_count !== $item_position && $args['separator'] ) {
-				$item .= sprintf( '<span class="sep">%s</span>', $args['separator'] );
+				$item .= sprintf( '<span class="sep">%s</span>', $this->get_separator_markup( (string) $args['separator'] ) );
 			}
 
 			// Add list item classes.
