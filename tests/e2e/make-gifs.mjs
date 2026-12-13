@@ -15,9 +15,12 @@ import { PNG } from 'pngjs';
 
 const { GIFEncoder, quantize, applyPalette } = gifenc;
 
-const testsDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-const artifactsDir = path.join(testsDir, 'e2e-proof', 'artifacts');
-const gifsDir = path.join(testsDir, 'e2e-proof', 'gifs');
+// The script lives in tests/e2e/, the artifacts and the GIFs live in
+// tests/e2e-proof/ - the repo root is two levels up.
+const repoDir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
+const proofDir = path.join(repoDir, 'tests', 'e2e-proof');
+const artifactsDir = path.join(proofDir, 'artifacts');
+const gifsDir = path.join(proofDir, 'gifs');
 
 function walk(dir) {
 	const found = [];
@@ -113,17 +116,22 @@ function main() {
 
 		const screenshots = walk(testDir)
 			.filter((file) => file.endsWith('.png') && !file.startsWith(dir + path.sep))
-			.map((file) => path.relative(testsDir, file));
+			.map((file) => ({
+				// Repo-relative for the manifest, gifs-relative for the page.
+				path: path.relative(repoDir, file),
+				href: path.relative(gifsDir, file).split(path.sep).join('/'),
+			}));
 
 		manifest.proofs.push({
 			test: testName,
 			label,
-			gif: path.relative(testsDir, gif),
+			gif: path.relative(repoDir, gif),
 			frames: frames.length,
-			screenshots,
+			screenshots: screenshots.map((shot) => shot.path),
+			screenshotHrefs: screenshots.map((shot) => shot.href),
 		});
 		console.log(
-			`GIF  ${path.relative(testsDir, gif)} (${frames.length} frames, ${(fs.statSync(gif).size / 1024).toFixed(0)} KB)`
+			`GIF  ${path.relative(repoDir, gif)} (${frames.length} frames, ${(fs.statSync(gif).size / 1024).toFixed(0)} KB)`
 		);
 	}
 
@@ -140,7 +148,7 @@ ${manifest.proofs
 	.map(
 		(proof) => `<h2>${proof.test}</h2>
 <img src="${path.basename(proof.gif)}" alt="${proof.test} ${proof.label}">
-${proof.screenshots.map((s) => `<img src="../${s.replaceAll('\\', '/')}" alt="${proof.test} ${proof.label} screenshot">`).join('\n')}`
+${proof.screenshotHrefs.map((href) => `<img src="${href}" alt="${proof.test} ${proof.label} screenshot">`).join('\n')}`
 	)
 	.join('\n')}
 </body></html>`;
