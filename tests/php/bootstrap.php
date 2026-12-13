@@ -21,6 +21,9 @@ require_once __DIR__ . '/../../vendor/autoload.php';
 require_once __DIR__ . '/../../breadcrumb-block.php';
 \Brain\Monkey\tearDown();
 
-// WordPress data object stubs, including the Breadcrumbs stub subclass, so this
-// runs after the classes it extends are defined.
+// WordPress data object stubs, so they are defined next to the classes they
+// stand in for.
 require_once __DIR__ . '/wp-stubs.php';
+
+// The KSES boundary stub, so the separator sanitizer can run in a unit test.
+require_once __DIR__ . '/kses-stub.php';

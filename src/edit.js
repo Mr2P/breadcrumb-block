@@ -11,13 +11,14 @@ import { useBlockProps, InspectorControls } from "@wordpress/block-editor";
 import {
   ToggleControl,
   TextControl,
+  TextareaControl,
   __experimentalUnitControl as UnitControl,
   __experimentalToggleGroupControl as ToggleGroupControl,
   __experimentalToggleGroupControlOption as ToggleGroupControlOption,
   __experimentalToolsPanel as ToolsPanel,
   __experimentalToolsPanelItem as ToolsPanelItem,
 } from "@wordpress/components";
-import { useEffect } from "@wordpress/element";
+import { createElement, useEffect } from "@wordpress/element";
 
 /**
  * Style
@@ -31,6 +32,7 @@ import {
   SVG_SEPARATORS,
   TEXT_SEPARATORS,
   findSvgSeparator,
+  sanitizeSeparatorSvg,
 } from "./separators";
 import { sanitizeGap } from "./gap";
 
@@ -72,10 +74,35 @@ const separatorOptions = TEXT_SEPARATORS.map((value) => ({
 );
 
 /**
+ * Renders a sanitized SVG separator.
+ *
+ * The markup is parsed and filtered by sanitizeSeparatorSvg() first, so the
+ * tree holds the allowed elements and attributes only. The elements are
+ * rendered with React, never with dangerouslySetInnerHTML.
+ *
+ * @param {Object}        props      Component props.
+ * @param {Object|string} props.node The node to render.
+ *
+ * @return {WPElement} The separator element.
+ */
+function SeparatorSvg({ node }) {
+  if ("string" === typeof node) {
+    return node;
+  }
+
+  const children = node.children.map((child, index) => (
+    <SeparatorSvg key={index} node={child} />
+  ));
+
+  return createElement(node.name, node.attributes, ...children);
+}
+
+/**
  * Renders a separator inside the editor preview.
  *
- * The separator is a stored block attribute: only the presets above are drawn,
- * any other value is shown as text.
+ * The separator is a stored block attribute: the presets are drawn from their
+ * drawing data, a custom SVG is drawn from its sanitized markup and every
+ * other value is shown as text.
  *
  * @param {Object} props       Component props.
  * @param {string} props.value The separator attribute.
@@ -97,6 +124,16 @@ function Separator({ value }) {
         >
           <path fillRule={preset.fillRule} d={preset.path} />
         </svg>
+      </span>
+    );
+  }
+
+  const custom = sanitizeSeparatorSvg(value);
+
+  if (custom) {
+    return (
+      <span className="sep">
+        <SeparatorSvg node={custom} />
       </span>
     );
   }
@@ -150,6 +187,18 @@ export default function Edit({
   const gapLabel = __("Gap", "breadcrumb-block");
   const safeGap = sanitizeGap(gap);
   const separatorLabel = __("Separator", "breadcrumb-block");
+  const separatorValueLabel = __("Separator value", "breadcrumb-block");
+  const separatorValueHelp = __(
+    "The text or SVG markup used between the items. Picking a preset above fills this field. Scripts, links, styles and class names are removed when the block renders.",
+    "breadcrumb-block"
+  );
+  const separatorValuePlaceholder = __(
+    "SVG markup or text",
+    "breadcrumb-block"
+  );
+  // The field is the source of truth for the stored value: the presets write
+  // into it, and it writes back into the same attribute.
+  const separatorValue = typeof separator === "string" ? separator : "";
   const hideHomePageLabel = __("Hide home page link", "breadcrumb-block");
   const currentPageLabel = __("Hide current page link", "breadcrumb-block");
   const homeLabel = __("Home", "breadcrumb-block");
@@ -195,7 +244,7 @@ export default function Edit({
               </ToolsPanelItem>
               <ToolsPanelItem
                 label={separatorLabel}
-                hasValue={() => separator !== "/"}
+                hasValue={() => separatorValue !== "/"}
                 onDeselect={() =>
                   setAttributes({
                     separator: "/",
@@ -205,7 +254,7 @@ export default function Edit({
               >
                 <ToggleGroupControl
                   label={separatorLabel}
-                  value={separator}
+                  value={separatorValue}
                   onChange={(value) => setAttributes({ separator: value })}
                   isBlock
                   className="separator-toggle"
@@ -221,6 +270,15 @@ export default function Edit({
                     />
                   ))}
                 </ToggleGroupControl>
+                <TextareaControl
+                  label={separatorValueLabel}
+                  value={separatorValue}
+                  onChange={(value) => setAttributes({ separator: value })}
+                  placeholder={separatorValuePlaceholder}
+                  help={separatorValueHelp}
+                  rows={3}
+                  __nextHasNoMarginBottom
+                />
               </ToolsPanelItem>
               <ToolsPanelItem
                 label={hideHomePageLabel}

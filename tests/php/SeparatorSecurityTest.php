@@ -2,8 +2,8 @@
 /**
  * Tests for separator output safety.
  *
- * Only the separator stored in block markup is untrusted. A separator supplied
- * later by a developer filter is the developer's responsibility.
+ * The separator stored in block markup and a separator supplied by a developer
+ * filter go through the same sanitizer: one rule, one allowlist.
  *
  * @package BreadcrumbBlock\Tests
  */
@@ -13,7 +13,7 @@ namespace BreadcrumbBlock\Tests;
 use Brain\Monkey;
 
 /**
- * Block attribute sanitizing and trusted filter input.
+ * Block attribute sanitizing and filter supplied input.
  */
 class SeparatorSecurityTest extends TestCase {
 
@@ -66,13 +66,23 @@ class SeparatorSecurityTest extends TestCase {
 			}
 		);
 
-		$markup = \Stubbed_Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => '/' ] );
+		$markup = \BreadcrumbBlock\Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => '/' ] );
 
 		if ( ! preg_match( '#<span class="sep">(.*?)</span>#s', $markup, $matches ) ) {
 			return '';
 		}
 
 		return $matches[1];
+	}
+
+	/**
+	 * The escaped form of a text value, the way the trail escapes a separator.
+	 *
+	 * @param string $text The text.
+	 * @return string
+	 */
+	private function escaped( string $text ): string {
+		return htmlspecialchars( $text, ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
 	}
 
 	/**
@@ -107,7 +117,7 @@ class SeparatorSecurityTest extends TestCase {
 			$markup = $this->block_separator_markup( $preset );
 
 			$this->assertStringContainsString( '<svg', $markup, 'preset: ' . $preset );
-			$this->assertStringNotContainsString( '&lt;', $markup, 'preset: ' . $preset );
+			$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup, 'preset: ' . $preset );
 		}
 	}
 
@@ -123,7 +133,7 @@ class SeparatorSecurityTest extends TestCase {
 		$markup = $this->block_separator_markup( $legacy );
 
 		$this->assertStringContainsString( '<svg', $markup );
-		$this->assertStringNotContainsString( '&lt;', $markup );
+		$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup );
 	}
 
 	/**
@@ -135,19 +145,89 @@ class SeparatorSecurityTest extends TestCase {
 		$markup = $this->block_separator_markup( '<script>alert(1)</script>' );
 
 		$this->assertStringNotContainsString( '<script', $markup );
-		$this->assertStringContainsString( '&lt;script&gt;', $markup );
+		$this->assertStringContainsString( $this->escaped( '<script>' ), $markup );
 	}
 
 	/**
-	 * An SVG that is not one of the presets, including an event handler, is text.
+	 * An SVG stored in the block markup keeps its safe drawing attributes.
 	 *
 	 * @return void
 	 */
-	public function test_svg_with_event_handler_is_escaped() {
-		$markup = $this->block_separator_markup( '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><path d="M0 0"/></svg>' );
+	public function test_stored_custom_svg_renders_as_svg() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" role="img" aria-label="Next"><path fill="none" stroke="currentColor" d="M1 1 L7 7" /></svg>';
 
-		$this->assertStringNotContainsString( '<svg', $markup );
-		$this->assertStringContainsString( '&lt;svg', $markup );
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'role="img"', $markup );
+		$this->assertStringContainsString( 'aria-label="Next"', $markup );
+		$this->assertStringContainsString( 'stroke="currentColor"', $markup );
+		$this->assertStringContainsString( 'd="M1 1 L7 7"', $markup );
+		$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup );
+	}
+
+	/**
+	 * Dangerous markup is removed from an SVG stored in the block markup.
+	 *
+	 * @return void
+	 */
+	public function test_stored_custom_svg_removes_dangerous_markup() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" onload="alert(1)"><script>alert(1)</script><a href="https://example.com"><path d="M8 8" /></a><path style="fill:red" d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'd="M1 1 L7 7"', $markup );
+		$this->assertStringNotContainsString( '<script', $markup );
+		$this->assertStringNotContainsString( 'onload', $markup );
+		$this->assertStringNotContainsString( '<a', $markup );
+		$this->assertStringNotContainsString( 'href', $markup );
+		$this->assertStringNotContainsString( 'style=', $markup );
+	}
+
+	/**
+	 * A stored SVG can not bring a class name into the page.
+	 *
+	 * @return void
+	 */
+	public function test_stored_svg_drops_the_class_attribute() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" class="site-logo" width="1em" height="1em" viewBox="0 0 16 16"><path d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringNotContainsString( 'class=', $markup );
+	}
+
+	/**
+	 * A stored SVG can not bring text content into the separator.
+	 *
+	 * @return void
+	 */
+	public function test_stored_svg_drops_text_elements() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><text x="1" y="2">Hello</text><path d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringNotContainsString( '<text', $markup );
+		$this->assertStringNotContainsString( 'Hello', $markup );
+	}
+
+	/**
+	 * The stored attribute and a filter supplied value follow the same rules.
+	 *
+	 * @return void
+	 */
+	public function test_stored_and_filter_supplied_separators_use_the_same_rules() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" onload="alert(1)"><script>alert(1)</script><path style="fill:red" d="M1 1 L7 7" /></svg>';
+
+		$stored   = $this->block_separator_markup( $svg );
+		$filtered = $this->filter_separator_markup( $svg );
+
+		$this->assertSame( $stored, $filtered );
+		$this->assertStringContainsString( '<svg', $stored );
+		$this->assertStringNotContainsString( 'onload', $stored );
 	}
 
 	/**
@@ -157,6 +237,20 @@ class SeparatorSecurityTest extends TestCase {
 	 */
 	public function test_shortcode_separator_is_neutralised() {
 		$markup = $this->block_separator_markup( '[gallery ids=1]' );
+
+		$this->assertStringNotContainsString( '[', $markup );
+		$this->assertStringContainsString( '&#91;gallery', $markup );
+	}
+
+	/**
+	 * A shortcode in the text of a stored SVG is neutralised as well.
+	 *
+	 * @return void
+	 */
+	public function test_shortcode_in_stored_svg_is_neutralised() {
+		$svg = '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><title>[gallery]</title><path d="M1 1 L7 7" /></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
 
 		$this->assertStringNotContainsString( '[', $markup );
 		$this->assertStringContainsString( '&#91;gallery', $markup );
@@ -191,7 +285,7 @@ class SeparatorSecurityTest extends TestCase {
 		$this->assertStringContainsString( 'aria-label="Next"', $markup );
 		$this->assertStringContainsString( 'stroke="currentColor"', $markup );
 		$this->assertStringContainsString( 'd="M1 1 L7 7"', $markup );
-		$this->assertStringNotContainsString( '&lt;', $markup );
+		$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup );
 	}
 
 	/**

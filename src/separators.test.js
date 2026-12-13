@@ -4,6 +4,7 @@ import {
   SVG_SEPARATORS,
   TEXT_SEPARATORS,
   findSvgSeparator,
+  sanitizeSeparatorSvg,
 } from "./separators";
 
 describe("separator presets", () => {
@@ -50,5 +51,78 @@ describe("separator presets", () => {
       expect(typeof preset.label).toBe("string");
       expect(preset.label.length).toBeGreaterThan(0);
     });
+  });
+});
+
+describe("separator sanitizing", () => {
+  it("keeps the drawing data of a custom SVG", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" role="img" aria-label="Next"><path fill="none" stroke="currentColor" d="M1 1 L7 7" /></svg>'
+    );
+
+    expect(tree.name).toBe("svg");
+    expect(tree.attributes.viewBox).toBe("0 0 16 16");
+    expect(tree.attributes.role).toBe("img");
+    expect(tree.attributes["aria-label"]).toBe("Next");
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("path");
+    expect(tree.children[0].attributes.d).toBe("M1 1 L7 7");
+    expect(tree.children[0].attributes.stroke).toBe("currentColor");
+  });
+
+  it("removes scripts, event handlers, links, styles and class names", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" class="site-logo" onload="alert(1)" width="1em" height="1em" viewBox="0 0 16 16"><script>alert(1)</script><a href="https://example.com"><path d="M8 8" /></a><path style="fill:red" d="M1 1 L7 7" /></svg>'
+    );
+
+    expect(tree.attributes.onload).toBeUndefined();
+    expect(tree.attributes.class).toBeUndefined();
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("path");
+    expect(tree.children[0].attributes.d).toBe("M1 1 L7 7");
+    expect(tree.children[0].attributes.style).toBeUndefined();
+  });
+
+  it("removes elements that are not drawing markup", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><text x="1" y="2">Hello</text><path d="M1 1 L7 7" /></svg>'
+    );
+
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("path");
+  });
+
+  it("keeps the drawing data that follows a removed element", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><use href="#sprite" /><path d="M1 1 L7 7" /></svg>'
+    );
+
+    expect(tree.children).toHaveLength(1);
+    expect(tree.children[0].name).toBe("path");
+    expect(tree.children[0].attributes.d).toBe("M1 1 L7 7");
+  });
+
+  it("keeps the accessible title of an SVG", () => {
+    const tree = sanitizeSeparatorSvg(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><title>Next page</title><path d="M1 1 L7 7" /></svg>'
+    );
+
+    expect(tree.children[0].name).toBe("title");
+    expect(tree.children[0].children).toEqual(["Next page"]);
+  });
+
+  it("returns null for a value that is not an SVG", () => {
+    expect(sanitizeSeparatorSvg("/")).toBeNull();
+    expect(sanitizeSeparatorSvg("<script>alert(1)</script>")).toBeNull();
+    expect(sanitizeSeparatorSvg("")).toBeNull();
+    expect(sanitizeSeparatorSvg(undefined)).toBeNull();
+  });
+
+  it("returns null when there is nothing left to draw", () => {
+    expect(
+      sanitizeSeparatorSvg(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><title>Next page</title></svg>'
+      )
+    ).toBeNull();
   });
 });

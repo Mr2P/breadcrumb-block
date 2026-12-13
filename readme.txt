@@ -70,6 +70,10 @@ No complicated setup, no bloated features. Just a lightweight breadcrumb block w
 
 4. How to use a custom separator for the breadcrumb trail?
 
+    Select the block in the editor and paste your own SVG markup (or any text) into the "Separator value" field in the block settings. The field shows the value that is stored: picking one of the presets above fills it, and the separator is sanitized when the block renders, so only safe drawing elements and attributes survive and everything else is removed.
+
+    To set the separator for every trail, use the hook:
+
         add_filter( 'breadcrumb_block_get_args', function ( $args ) {
           // For example, change separator.
           $args['separator'] = '<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor"	width="1em"	height="1em" viewBox="0 0 16 16"><path fill-rule="evenodd" d="M3.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L9.293 8 3.646 2.354a.5.5 0 0 1 0-.708z"/><path fill-rule="evenodd" d="M7.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L13.293 8 7.646 2.354a.5.5 0 0 1 0-.708z"/></svg>';
@@ -178,13 +182,15 @@ You can use it in the Block Editor, Site Editor, and template files.
 *Release Date - 13 December 2026*
 
 * Added    - Custom SVG separators through `breadcrumb_block_get_args`, limited to safe drawing elements and attributes
+* Added    - A "Separator value" field in the block settings: it holds the text or SVG markup between the items, and picking a preset fills it
 * Improved - Separator presets are shared between the sidebar and editor preview, and values saved with whitespace between tags keep working
+* Improved - A custom SVG separator in the block markup renders as an icon, so it no longer needs a PHP filter
 * Security - Encode shortcode brackets in breadcrumb names, so a search term or filter value can not execute a shortcode in the block output
 * Security - Check the edited object in the protected meta authorization callbacks
 * Security - Sanitize the gap attribute and reject non-string separators or non-array labels before rendering
 * Security - Allowlist item attribute names and derive linkless JSON-LD item URLs from `home_url()`, so stored or visitor input cannot inject attributes or a host domain
-* Security - Sanitize stored separators to the built-in SVG presets or escaped text, and filter-supplied custom SVG to safe drawing markup
-* Security - Render only known separator presets in the editor preview instead of injecting stored SVG markup
+* Security - Sanitize the separator the same way wherever it comes from: the value stored in the block markup and a value supplied by `breadcrumb_block_get_args` both keep safe drawing attributes only, and everything else is escaped text
+* Security - The editor preview parses a custom separator with the same allowlist and renders it with React elements, instead of injecting stored SVG markup
 * Fixed    - A non-text label or home text value no longer causes a fatal error
 * Fixed    - Separator icon options expose an accessible name in the editor
 * Deprecated - `breadcrumb_block_strip_shortcodes`: item names and separators are always neutralised, so the hook is no longer needed for shortcode safety and will be removed in 2.0.0

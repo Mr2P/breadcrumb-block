@@ -56,4 +56,41 @@ test.describe('Editor sidebar Breadcrumb panel', () => {
 			await expect(toggle.getByRole('radio', { name })).toHaveCount(1);
 		}
 	});
+
+	test('a custom SVG separator can be entered in the sidebar', async ({ page }) => {
+		const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+		await canvas.locator('.wp-block-boldblocks-breadcrumb-block').first().click();
+
+		const textarea = page.getByLabel('Separator value', { exact: true });
+		await expect(textarea).toBeVisible({ timeout: 30_000 });
+
+		await textarea.fill(
+			'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16" onload="alert(1)"><script>alert(1)</script><path style="fill:red" d="M2 2 L8 8" /></svg>'
+		);
+
+		// The preview draws the sanitized icon, without the dangerous parts.
+		const icons = canvas.locator('.wp-block-boldblocks-breadcrumb-block .sep svg');
+		await expect(icons).toHaveCount(2);
+		await expect(canvas.locator('.sep svg[onload]')).toHaveCount(0);
+		await expect(canvas.locator('.sep svg script')).toHaveCount(0);
+		await expect(icons.first().locator('path')).toHaveAttribute('d', 'M2 2 L8 8');
+		await expect(icons.first().locator('path[style]')).toHaveCount(0);
+	});
+
+	test('picking a preset fills the separator value field', async ({ page }) => {
+		const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+		await canvas.locator('.wp-block-boldblocks-breadcrumb-block').first().click();
+
+		const toggle = page.locator('.separator-toggle');
+		await expect(toggle).toBeVisible({ timeout: 30_000 });
+
+		const textarea = page.getByLabel('Separator value', { exact: true });
+		await expect(textarea).toBeVisible({ timeout: 30_000 });
+
+		await toggle.getByRole('radio', { name: 'Triangle' }).click();
+
+		// The field is the source of truth: it shows the value of the preset.
+		await expect(textarea).toHaveValue(/^<svg/);
+		await expect(textarea).toHaveValue(/Triangle|12\.14/);
+	});
 });

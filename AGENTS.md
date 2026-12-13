@@ -43,7 +43,7 @@ yarn build
 | `src/block.json`                     | Block metadata, attributes, supports (source of truth; copied to `build/` by `yarn build`).                                     |
 | `src/index.js`                       | Block registration (`registerBlockType`, no `save` - server-rendered only).                                                     |
 | `src/edit.js`                        | Editor UI (InspectorControls: block settings + labels).                                                                         |
-| `src/separators.js`                  | Separator presets and the lookup that maps a stored value back to its drawing data.                                             |
+| `src/separators.js`                  | Separator presets, the SVG allowlist and the client-side sanitizer that parses a custom separator for the preview.            |
 | `src/breadcrumb-panel.js`            | Post editor sidebar panel: short title and primary term fields.                                                                 |
 | `src/gap.js`                         | Editor mirror of the server gap sanitizer (CSS length allowlist).                                                               |
 | `src/style.scss` / `src/editor.scss` | Front-end / editor styles.                                                                                                      |
@@ -110,7 +110,7 @@ E2E_ADMIN_PASSWORD=your-password
    - Sets CSS var `--bb--crumb-gap` from the sanitized gap.
    - Adds classes `hide-home-page` / `hide-current-page` when enabled.
    - Returns `<div {wrapper}>{trail}</div>`.
-3. Trail markup: `<nav class="breadcrumb" role="navigation">` > `<ol class="breadcrumb-items">` > `<li class="breadcrumb-item breadcrumb-item--current|--parent|--home">` with `<a><span class="breadcrumb-item-name">` and `<span class="sep">` between items. Only the editor's built-in SVG separators render as icons; every other separator value is escaped as text.
+3. Trail markup: `<nav class="breadcrumb" role="navigation">` > `<ol class="breadcrumb-items">` > `<li class="breadcrumb-item breadcrumb-item--current|--parent|--home">` with `<a><span class="breadcrumb-item-name">` and `<span class="sep">` between items. A separator that starts with an SVG element renders as an icon after the safe-SVG cleanup; every other value is escaped as text.
 4. JSON-LD `BreadcrumbList` is generated during rendering and printed once in `wp_footer` as `application/ld+json`.
 
 ## Block attributes
@@ -163,7 +163,7 @@ Active when `class_exists( 'woocommerce' )`. Adds shop/product category/product 
 
 - Escape all output (`esc_html`, `esc_attr`, `esc_url`), sanitize input, and check capabilities on writes.
 - The block output can be rendered inside post content or a widget and then pass through `do_shortcode()`. Crumb names are therefore bracket-encoded centrally in `get_breadcrumb_item()`; do not remove that step, and add tests for any new crumb name source.
-- The stored separator attribute is not trusted as HTML: only the editor's built-in SVG presets render as icons, and every other value is escaped as text. A replacement supplied by `breadcrumb_block_get_args` may use custom SVG, but it is reduced to a static safe-SVG allowlist. Shortcode brackets are encoded in both paths; there are no separator-specific filters.
+- The separator is not trusted as HTML, wherever it comes from: the value stored in the block markup and a value supplied by `breadcrumb_block_get_args` both go through the same sanitizer. A value that starts with an SVG element keeps its safe drawing and accessibility attributes; scripts, event handlers, URLs, inline styles, class names and text elements are removed. Every other value is escaped as text. Shortcode brackets are encoded in both paths; there are no separator-specific filters.
 - Item attribute names are allowlisted before output; `data-*` names are allowed for integrations.
 - Linkless JSON-LD item URLs take the host from `home_url()`; only the path and query come from the request.
 - Prefer `WP_HTML_Tag_Processor` for HTML manipulation; never use regex on HTML.

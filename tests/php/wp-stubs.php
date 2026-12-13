@@ -8,54 +8,6 @@
  */
 
 /**
- * A Breadcrumbs instance whose KSES boundary is stubbed.
- *
- * The base implementation calls wp_kses(); this stand-in performs the same job
- * for the separator allowlist so the tests stay pure unit tests.
- */
-class Stubbed_Breadcrumbs extends \BreadcrumbBlock\Breadcrumbs {
-	/**
-	 * Keep only the allowlisted elements and attributes.
-	 *
-	 * @param string $svg The SVG markup to filter.
-	 * @return string
-	 */
-	protected function kses_separator_svg( string $svg ): string {
-		// Uses the same static allowlist as production.
-		$allowed = $this->get_separator_svg_allowed();
-
-		return (string) preg_replace_callback(
-			'#<(/?)([a-z][a-z0-9-]*)([^>]*)>#i',
-			static function ( $tag ) use ( $allowed ) {
-				$name = strtolower( $tag[2] );
-
-				if ( ! array_key_exists( $name, $allowed ) ) {
-					return '';
-				}
-
-				if ( '/' === $tag[1] ) {
-					return '</' . $name . '>';
-				}
-
-				$attributes = '';
-				preg_match_all( '/([a-z][a-z0-9-]*)="([^"]*)"/i', $tag[3], $matches, PREG_SET_ORDER );
-
-				foreach ( $matches as $attribute ) {
-					$attribute_name = strtolower( $attribute[1] );
-
-					if ( array_key_exists( $attribute_name, $allowed[ $name ] ) ) {
-						$attributes .= ' ' . $attribute_name . '="' . $attribute[2] . '"';
-					}
-				}
-
-				return '<' . $name . $attributes . '>';
-			},
-			$svg
-		);
-	}
-}
-
-/**
  * Minimal WP_Post stub.
  */
 class WP_Post {

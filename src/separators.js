@@ -1,9 +1,10 @@
 /**
  * The separator presets offered in the block sidebar and preview.
  *
- * The separator is a stored block attribute, so the editor preview only renders
- * the values listed here as markup; anything else is shown as text. The PHP side
- * allowlists the same markup (Breadcrumbs::is_allowed_separator_svg).
+ * The separator is a stored block attribute, so the editor preview draws it
+ * with React elements, never with dangerouslySetInnerHTML. A custom SVG is
+ * parsed and filtered here first, with the same allowlist the PHP side uses
+ * (Breadcrumbs::SEPARATOR_SVG_ALLOWED).
  */
 
 /**
@@ -46,6 +47,96 @@ export const SVG_SEPARATORS = [
 export const TEXT_SEPARATORS = ["/", "•", "→", "‣"];
 
 /**
+ * The SVG elements and attributes a separator may contain.
+ *
+ * The list mirrors the PHP allowlist: only drawing data is allowed, so a
+ * custom separator can not navigate, run code, load anything or pick up the
+ * styles of the site. The value is the React prop name of the attribute.
+ *
+ * @type {Object<string, Object<string, string>>}
+ */
+export const SEPARATOR_SVG_ALLOWED = {
+  svg: {
+    xmlns: "xmlns",
+    width: "width",
+    height: "height",
+    viewbox: "viewBox",
+    fill: "fill",
+    "fill-rule": "fillRule",
+    "clip-rule": "clipRule",
+    stroke: "stroke",
+    "stroke-width": "strokeWidth",
+    "stroke-linecap": "strokeLinecap",
+    "stroke-linejoin": "strokeLinejoin",
+    role: "role",
+    "aria-hidden": "aria-hidden",
+    "aria-label": "aria-label",
+    focusable: "focusable",
+  },
+  path: {
+    d: "d",
+    fill: "fill",
+    "fill-rule": "fillRule",
+    "clip-rule": "clipRule",
+    stroke: "stroke",
+    "stroke-width": "strokeWidth",
+    "stroke-linecap": "strokeLinecap",
+    "stroke-linejoin": "strokeLinejoin",
+    opacity: "opacity",
+  },
+  title: {},
+  g: {
+    transform: "transform",
+    opacity: "opacity",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  rect: {
+    x: "x",
+    y: "y",
+    width: "width",
+    height: "height",
+    rx: "rx",
+    ry: "ry",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  circle: {
+    cx: "cx",
+    cy: "cy",
+    r: "r",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  ellipse: {
+    cx: "cx",
+    cy: "cy",
+    rx: "rx",
+    ry: "ry",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  line: {
+    x1: "x1",
+    y1: "y1",
+    x2: "x2",
+    y2: "y2",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  polyline: {
+    points: "points",
+    fill: "fill",
+    stroke: "stroke",
+  },
+  polygon: {
+    points: "points",
+    fill: "fill",
+    stroke: "stroke",
+  },
+};
+
+/**
  * Normalize stored separator markup for comparison.
  *
  * The previous editor saved the same presets with whitespace between the tags,
@@ -76,4 +167,285 @@ export function findSvgSeparator(value) {
   return SVG_SEPARATORS.find(
     (preset) => normalizeSeparatorMarkup(preset.value) === normalized
   );
+}
+
+/**
+ * Read a tag from the markup.
+ *
+ * @param {string} source The markup.
+ * @param {number} start  The index of the opening angle bracket.
+ *
+ * @return {Object|null} The tag, or null when there is no tag to read.
+ */
+function readTag(source, start) {
+  const isClosing = "/" === source[start + 1];
+  const nameStart = start + (isClosing ? 2 : 1);
+  const name = /^[a-z][a-z0-9-]*/i.exec(source.slice(nameStart));
+
+  if (!name) {
+    return null;
+  }
+
+  let index = nameStart + name[0].length;
+  const attributes = {};
+  let selfClosing = false;
+
+  while (index < source.length) {
+    while (index < source.length && /\s/.test(source[index])) {
+      index++;
+    }
+
+    if (">" === source[index]) {
+      index++;
+      break;
+    }
+
+    if (source.startsWith("/>", index)) {
+      selfClosing = true;
+      index += 2;
+      break;
+    }
+
+    if ("/" === source[index]) {
+      index++;
+      continue;
+    }
+
+    const attributeName = /^[^\s=/>]+/.exec(source.slice(index));
+
+    if (!attributeName) {
+      index++;
+      continue;
+    }
+
+    index += attributeName[0].length;
+
+    while (index < source.length && /\s/.test(source[index])) {
+      index++;
+    }
+
+    let value = "";
+
+    if ("=" === source[index]) {
+      index++;
+
+      while (index < source.length && /\s/.test(source[index])) {
+        index++;
+      }
+
+      const quote = source[index];
+
+      if ('"' === quote || "'" === quote) {
+        const end = source.indexOf(quote, index + 1);
+        value =
+          -1 === end ? source.slice(index + 1) : source.slice(index + 1, end);
+        index = -1 === end ? source.length : end + 1;
+      } else {
+        const unquoted = /^[^\s>]*/.exec(source.slice(index));
+        value = unquoted[0];
+        index += unquoted[0].length;
+      }
+    }
+
+    attributes[attributeName[0].toLowerCase()] = value;
+  }
+
+  return {
+    name: name[0].toLowerCase(),
+    attributes,
+    selfClosing,
+    isClosing,
+    end: index,
+  };
+}
+
+/**
+ * Skip an element and everything it contains.
+ *
+ * @param {string} source The markup.
+ * @param {number} index  The index after the opening tag.
+ * @param {string} name   The name of the element.
+ *
+ * @return {number} The index after the closing tag.
+ */
+function skipElement(source, index, name) {
+  const pattern = new RegExp(`<(/?)${name}\\b[^>]*>`, "gi");
+  pattern.lastIndex = index;
+
+  let depth = 1;
+  let match = pattern.exec(source);
+
+  while (match) {
+    if ("/" === match[1]) {
+      depth--;
+
+      if (0 === depth) {
+        return pattern.lastIndex;
+      }
+    } else if (!match[0].endsWith("/>")) {
+      depth++;
+    }
+
+    match = pattern.exec(source);
+  }
+
+  return source.length;
+}
+
+/**
+ * Keep only the allowed attributes of an element.
+ *
+ * @param {Object<string, string>} attributes The parsed attributes.
+ * @param {Object<string, string>} allowed    The allowed attributes.
+ *
+ * @return {Object<string, string>} The attributes to render.
+ */
+function filterAttributes(attributes, allowed) {
+  const filtered = {};
+
+  Object.keys(attributes).forEach((name) => {
+    const prop = allowed[name];
+
+    if (prop) {
+      filtered[prop] = attributes[name];
+    }
+  });
+
+  return filtered;
+}
+
+/**
+ * Whether a node still draws something.
+ *
+ * @param {Object} node The parsed node.
+ *
+ * @return {boolean} True when there is drawing data left.
+ */
+function hasDrawableContent(node) {
+  return node.children.some((child) => {
+    if ("string" === typeof child) {
+      return "" !== child.trim();
+    }
+
+    if ("title" === child.name) {
+      return false;
+    }
+
+    if ("g" === child.name) {
+      return hasDrawableContent(child);
+    }
+
+    return true;
+  });
+}
+
+/**
+ * Parse SVG markup into a tree of nodes with the allowed elements only.
+ *
+ * The markup is parsed here instead of with the browser parser, so the result
+ * can be rendered with React elements: no markup is ever injected as HTML.
+ *
+ * @param {unknown} markup The separator markup.
+ *
+ * @return {Object|null} The root node, or null when there is no icon to draw.
+ */
+export function sanitizeSeparatorSvg(markup) {
+  if (typeof markup !== "string") {
+    return null;
+  }
+
+  const source = markup.trim();
+
+  if (!/^<svg[\s>]/i.test(source)) {
+    return null;
+  }
+
+  let root = null;
+  let current = null;
+  const stack = [];
+  let index = 0;
+
+  while (index < source.length) {
+    const next = source.indexOf("<", index);
+
+    if (-1 === next) {
+      break;
+    }
+
+    if (next > index) {
+      const text = source.slice(index, next).trim();
+
+      if ("" !== text && current) {
+        current.children.push(text);
+      }
+    }
+
+    // Comments, doctypes and CDATA carry no drawing data.
+    if (source.startsWith("<!--", next)) {
+      const end = source.indexOf("-->", next);
+      index = -1 === end ? source.length : end + 3;
+      continue;
+    }
+
+    if (source.startsWith("<![CDATA[", next)) {
+      const end = source.indexOf("]]>", next);
+      index = -1 === end ? source.length : end + 3;
+      continue;
+    }
+
+    if (source.startsWith("<!", next) || source.startsWith("<?", next)) {
+      const end = source.indexOf(">", next);
+      index = -1 === end ? source.length : end + 1;
+      continue;
+    }
+
+    const tag = readTag(source, next);
+
+    if (!tag) {
+      index = next + 1;
+      continue;
+    }
+
+    index = tag.end;
+
+    if (tag.isClosing) {
+      for (let depth = stack.length - 1; depth >= 0; depth--) {
+        if (stack[depth].name === tag.name) {
+          stack.length = depth;
+          break;
+        }
+      }
+
+      current = stack.length ? stack[stack.length - 1] : null;
+      continue;
+    }
+
+    const allowed = SEPARATOR_SVG_ALLOWED[tag.name];
+
+    if (!allowed) {
+      // A self-closing element is only the tag itself, anything else takes
+      // its content with it.
+      index = tag.selfClosing ? index : skipElement(source, index, tag.name);
+      continue;
+    }
+
+    const node = {
+      name: tag.name,
+      attributes: filterAttributes(tag.attributes, allowed),
+      children: [],
+    };
+
+    if (!root) {
+      root = node;
+    } else if (current) {
+      current.children.push(node);
+    }
+
+    if (!tag.selfClosing) {
+      stack.push(node);
+      current = node;
+    }
+  }
+
+  return root && hasDrawableContent(root) ? root : null;
 }

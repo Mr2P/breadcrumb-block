@@ -19,26 +19,29 @@ Constructor hooks:
 
 ## Lifecycle
 
-`get_breadcrumb_trail( $args = [] )` is the only entry point (called by the block render callback, or directly by themes). `get_instance()` builds via `new static()`, so a subclass can override the protected boundaries (`prepare_custom_separator()`, `kses_separator_svg()`) in tests and in site code.
+`get_breadcrumb_trail( $args = [] )` is the only entry point (called by the block render callback, or directly by themes). `get_instance()` builds via `new static()`, so a subclass can override the protected boundaries (`sanitize_separator()`, `kses_separator_svg()`) in tests and in site code.
 
-1. The incoming `separator` argument (the stored block attribute when called by the block) goes through `sanitize_separator_attribute()`: only an exact editor SVG preset survives as markup; every other value is escaped text.
+1. The incoming `separator` argument (the stored block attribute when called by the block) goes through `sanitize_separator()`: a value that starts with an SVG element keeps its safe drawing attributes, every other value is escaped text.
 2. `parse_args( $args )` - merges with defaults, fills default labels, applies `breadcrumb_block_get_args`, then normalizes labels again (a non-scalar label falls back to its default). A filter can replace the already-sanitized separator.
-3. `reset()` - clears old items (important: the instance is a singleton shared across renders).
-4. `generate()` - builds `$items` from the current query.
-5. Renders the trail HTML. Each item name goes through `encode_shortcode_brackets()` so no shortcode can be found in it. The separator is resolved once per trail and shared by every item: an unchanged attribute keeps its strict handling, while a value changed by `breadcrumb_block_get_args` goes through `prepare_custom_separator()` and the general SVG allowlist.
-6. Applies the deprecated `breadcrumb_block_strip_shortcodes` filter (default `false`; return `true` to run `strip_shortcodes()` on the markup). Item names and separators are always neutralised, so the hook is no longer needed for shortcode safety; it will be removed in 2.0.0.
-7. Applies `breadcrumb_block_get_breadcrumb_trail` filter on the final HTML.
-8. Fires `breadcrumb_block_render_breadcrumb_trail` action (triggers structured data generation).
-9. Returns the string, or echoes it (and returns an empty string) when `$args['echo']` is `true`.
+3. The separator that comes back from the filter goes through `sanitize_separator()` again, so a filtered value can not widen what the trail renders.
+4. `reset()` - clears old items (important: the instance is a singleton shared across renders).
+5. `generate()` - builds `$items` from the current query.
+6. Renders the trail HTML. Each item name goes through `encode_shortcode_brackets()` so no shortcode can be found in it. The separator is resolved once per trail and shared by every item.
+7. Applies the deprecated `breadcrumb_block_strip_shortcodes` filter (default `false`; return `true` to run `strip_shortcodes()` on the markup). Item names and separators are always neutralised, so the hook is no longer needed for shortcode safety; it will be removed in 2.0.0.
+8. Applies `breadcrumb_block_get_breadcrumb_trail` filter on the final HTML.
+9. Fires `breadcrumb_block_render_breadcrumb_trail` action (triggers structured data generation).
+10. Returns the string, or echoes it (and returns an empty string) when `$args['echo']` is `true`.
 
 ### Separator markup
 
-There are two trust boundaries, with no separator-specific public filters:
+There is one trust boundary and one rule, with no separator-specific public filters: the separator stored in block markup and the separator supplied by `breadcrumb_block_get_args` are treated the same way.
 
-1. **Stored block attribute:** `sanitize_separator_attribute()` accepts only the editor presets matched by `is_allowed_separator_svg()`, after whitespace between tags is normalized by `normalize_separator_svg()`. Every other value goes through `escape_separator_text()`: `htmlspecialchars()` plus `encode_shortcode_brackets()`, so it is neither HTML nor a shortcode.
-2. **Filter-supplied value:** if `breadcrumb_block_get_args` changes the separator, `prepare_custom_separator()` accepts a broader custom SVG. The content of elements outside `SEPARATOR_SVG_CONTENT_ELEMENTS` is removed, then `kses_separator_svg()` runs `wp_kses()` with the static `SEPARATOR_SVG_ALLOWED` list. Scripts, event handlers, URLs, inline styles and `<use>` sprites do not survive. A non-SVG value falls back to the same escaped-text handling. Shortcode brackets in SVG text are encoded, and an icon with no drawable content falls back to escaped text rather than an empty `<svg>`.
+1. `sanitize_separator()` accepts a value that starts with an SVG element. The content of every element outside `SEPARATOR_SVG_CONTENT_ELEMENTS` is removed, then `kses_separator_svg()` runs `wp_kses()` with the static `SEPARATOR_SVG_ALLOWED` list. Scripts, event handlers, URLs, inline styles, class names, `<use>` sprites and text elements do not survive. A non-SVG value falls back to `escape_separator_text()`: `htmlspecialchars()` plus `encode_shortcode_brackets()`, so it is neither HTML nor a shortcode. Shortcode brackets in SVG text are encoded, and an icon with no drawable content falls back to escaped text rather than an empty `<svg>`.
+2. The sanitizer runs before the filter and again after it, so the value a filter sees is already sanitized and the value it returns is sanitized too.
 
-`SEPARATOR_SVG_ALLOWED` covers `svg`, `title`, `path`, `g`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text` and `tspan`, with geometry, fill, stroke, opacity, role and aria attributes. It is not filterable; `get_separator_svg_allowed()` simply returns it. The editor preset data and lookup live in `src/separators.js`, and the preview renders only those known presets.
+`SEPARATOR_SVG_ALLOWED` covers `svg`, `title`, `path`, `g`, `rect`, `circle`, `ellipse`, `line`, `polyline` and `polygon`, with geometry, fill, stroke, opacity, role and aria attributes. It is not filterable; `get_separator_svg_allowed()` simply returns it. The editor preset data, the allowlist and the client-side sanitizer live in `src/separators.js`: the preview parses a custom SVG with the same allowlist and renders it with React elements, never with `dangerouslySetInnerHTML`.
+
+The block settings write the same `separator` attribute from two places: the preset toggle stores the markup of the preset, and the "Separator value" field stores whatever is typed there. The field always shows the stored value, so picking a preset fills it and editing it clears the preset selection.
 
 ### Default args (`parse_args`)
 
@@ -49,7 +52,7 @@ There are two trust boundaries, with no separator-specific public filters:
 | `list_tag` | `ol` | List element. |
 | `item_tag` | `li` | Item element. |
 | `item_before` / `item_after` | `''` | Raw markup inside each item (currently unused by the block). |
-| `separator` | `''` | Strictly sanitized on input; a value changed by `breadcrumb_block_get_args` gets the general safe-SVG cleanup. |
+| `separator` | `''` | Sanitized on input and again after `breadcrumb_block_get_args`: a custom SVG keeps its safe drawing attributes, anything else is escaped text. |
 | `aria_label` | `Breadcrumbs` (translatable) | `aria-label` on the container. |
 | `labels` | `[]` | See labels below. |
 | `echo` | `false` | Echo instead of return. |
@@ -201,7 +204,7 @@ Rules:
 `breadcrumb_block_render_block( $attributes, $content, $block )`:
 
 1. Legacy merge: `attributes.homeText` becomes `labels.home` when no custom home label is set. Labels are passed through `breadcrumb_block_get_labels()`, which keeps the array shape; `parse_labels()` then drops non-scalar values back to their default.
-2. Calls `get_breadcrumb_trail( [ 'separator' => attributes.separator, 'labels' => attributes.labels ] )`. The separator attribute is sanitized before `breadcrumb_block_get_args` runs; see Separator markup above.
+2. Calls `get_breadcrumb_trail( [ 'separator' => attributes.separator, 'labels' => attributes.labels ] )`. The separator attribute is sanitized before `breadcrumb_block_get_args` runs and again after it; see Separator markup above.
 3. Inline style `--bb--crumb-gap:{gap}` when `gap` is a CSS length (`breadcrumb_block_sanitize_gap()`: unitless `0` or a number with a supported unit, never a free declaration); the editor preview mirrors the same check in `src/gap.js`. Classes `hide-home-page` / `hide-current-page` from the boolean attributes (CSS hides those items on the front end).
 4. Wraps everything: `sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes( ... ), $trail )`.
 
