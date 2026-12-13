@@ -63,7 +63,27 @@ abstract class TestCase extends PHPUnitTestCase {
 		Monkey\Functions\when( 'user_trailingslashit' )->returnArg();
 		Monkey\Functions\when( 'wp_unslash' )->returnArg();
 		Monkey\Functions\when( 'wp_json_encode' )->alias( 'json_encode' );
-		Monkey\Functions\when( '_wp_specialchars' )->returnArg();
+		// Mirrors WordPress: the characters are escaped, the entities are not
+		// decoded again, and the quotes are left alone for ENT_NOQUOTES.
+		Monkey\Functions\when( '_wp_specialchars' )->alias(
+			static function ( $string, $quote_style = ENT_NOQUOTES, $charset = false, $double_encode = false ) {
+				$string = (string) $string;
+
+				if ( '' === $string ) {
+					return '';
+				}
+
+				if ( ! is_string( $charset ) ) {
+					$charset = 'UTF-8';
+				}
+
+				if ( ! preg_match( '/[&<>"\']/', $string ) ) {
+					return $string;
+				}
+
+				return htmlspecialchars( $string, $quote_style, $charset, $double_encode );
+			}
+		);
 		Monkey\Functions\when( 'wp_kses' )->alias( 'BreadcrumbBlock\Tests\kses_stub' );
 		Monkey\Functions\when( 'wp_parse_url' )->alias(
 			static function ( $url, $component = -1 ) {

@@ -167,6 +167,55 @@ class SeparatorSecurityTest extends TestCase {
 	}
 
 	/**
+	 * A custom SVG without any attribute on the root element still draws.
+	 *
+	 * The check for drawable content must not read past the end of the root
+	 * tag, or the first drawing element is swallowed and the separator is
+	 * shown as text instead of an icon.
+	 *
+	 * @return void
+	 */
+	public function test_stored_minimal_svg_renders_as_svg() {
+		$svg = '<svg><path d="M2 2 L8 8"/></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'd="M2 2 L8 8"', $markup );
+		$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup );
+	}
+
+	/**
+	 * A minimal SVG with a group and a path still draws.
+	 *
+	 * @return void
+	 */
+	public function test_stored_minimal_svg_with_a_group_renders_as_svg() {
+		$svg = '<svg><g><path d="M2 2 L8 8"/></g></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringContainsString( '<svg', $markup );
+		$this->assertStringContainsString( 'd="M2 2 L8 8"', $markup );
+		$this->assertStringNotContainsString( $this->escaped( '<svg' ), $markup );
+	}
+
+	/**
+	 * An SVG that draws nothing is shown as text, the way the editor preview
+	 * shows it: the preview and the front end must agree.
+	 *
+	 * @return void
+	 */
+	public function test_stored_title_only_svg_is_not_drawn() {
+		$svg = '<svg><title>Next</title></svg>';
+
+		$markup = $this->block_separator_markup( $svg );
+
+		$this->assertStringNotContainsString( '<svg', $markup );
+		$this->assertStringContainsString( $this->escaped( $svg ), $markup );
+	}
+
+	/**
 	 * Dangerous markup is removed from an SVG stored in the block markup.
 	 *
 	 * @return void

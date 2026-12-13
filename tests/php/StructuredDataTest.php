@@ -123,6 +123,31 @@ class StructuredDataTest extends TestCase {
 	}
 
 	/**
+	 * The structured data shows the same text as the trail.
+	 *
+	 * A script block is raw text: HTML entities in it are never decoded, so
+	 * the JSON must not be HTML escaped or a name like "Tips & Tricks" ends up
+	 * in the structured data as "Tips & Tricks".
+	 *
+	 * @return void
+	 */
+	public function test_output_structured_data_keeps_the_text_the_visitor_sees() {
+		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
+
+		$breadcrumbs = Breadcrumbs::get_instance();
+		$breadcrumbs->parse_args( [] );
+		$breadcrumbs->add_item( 'Tips & Tricks' );
+		$breadcrumbs->generate_breadcrumb_structured_data( $breadcrumbs );
+
+		ob_start();
+		$breadcrumbs->output_structured_data();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( '"name":"Tips & Tricks"', $output );
+		$this->assertStringNotContainsString( '&', $output );
+	}
+
+	/**
 	 * The structured data prints as a JSON-LD script in the footer.
 	 *
 	 * @return void
