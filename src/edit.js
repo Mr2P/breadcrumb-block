@@ -17,6 +17,7 @@ import {
   __experimentalToggleGroupControlOption as ToggleGroupControlOption,
   __experimentalToolsPanel as ToolsPanel,
   __experimentalToolsPanelItem as ToolsPanelItem,
+  __experimentalVStack as VStack,
 } from "@wordpress/components";
 import { createElement, useEffect } from "@wordpress/element";
 
@@ -199,6 +200,13 @@ export default function Edit({
   // The field is the source of truth for the stored value: the presets write
   // into it, and it writes back into the same attribute.
   const separatorValue = typeof separator === "string" ? separator : "";
+  // The toggle only shows a selection when the stored value is a preset, so
+  // a value that is not mapped leaves every preset unselected.
+  const selectedSeparator = separatorOptions.some(
+    ({ value }) => value === separatorValue
+  )
+    ? separatorValue
+    : undefined;
   const hideHomePageLabel = __("Hide home page link", "breadcrumb-block");
   const currentPageLabel = __("Hide current page link", "breadcrumb-block");
   const homeLabel = __("Home", "breadcrumb-block");
@@ -252,33 +260,37 @@ export default function Edit({
                 }
                 isShownByDefault={true}
               >
-                <ToggleGroupControl
-                  label={separatorLabel}
-                  value={separatorValue}
-                  onChange={(value) => setAttributes({ separator: value })}
-                  isBlock
-                  className="separator-toggle"
-                  __next40pxDefaultSize
-                >
-                  {separatorOptions.map(({ key, label, ariaLabel, value }) => (
-                    <ToggleGroupControlOption
-                      key={key}
-                      value={value}
-                      label={label}
-                      aria-label={ariaLabel}
-                      __next40pxDefaultSize
-                    />
-                  ))}
-                </ToggleGroupControl>
-                <TextareaControl
-                  label={separatorValueLabel}
-                  value={separatorValue}
-                  onChange={(value) => setAttributes({ separator: value })}
-                  placeholder={separatorValuePlaceholder}
-                  help={separatorValueHelp}
-                  rows={3}
-                  __nextHasNoMarginBottom
-                />
+                <VStack spacing={4}>
+                  <ToggleGroupControl
+                    label={separatorLabel}
+                    value={selectedSeparator}
+                    onChange={(value) => setAttributes({ separator: value })}
+                    isBlock
+                    className="separator-toggle"
+                    __next40pxDefaultSize
+                  >
+                    {separatorOptions.map(
+                      ({ key, label, ariaLabel, value }) => (
+                        <ToggleGroupControlOption
+                          key={key}
+                          value={value}
+                          label={label}
+                          aria-label={ariaLabel}
+                          __next40pxDefaultSize
+                        />
+                      )
+                    )}
+                  </ToggleGroupControl>
+                  <TextareaControl
+                    label={separatorValueLabel}
+                    value={separatorValue}
+                    onChange={(value) => setAttributes({ separator: value })}
+                    placeholder={separatorValuePlaceholder}
+                    help={separatorValueHelp}
+                    rows={3}
+                    __nextHasNoMarginBottom
+                  />
+                </VStack>
               </ToolsPanelItem>
               <ToolsPanelItem
                 label={hideHomePageLabel}

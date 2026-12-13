@@ -93,4 +93,29 @@ test.describe('Editor sidebar Breadcrumb panel', () => {
 		await expect(textarea).toHaveValue(/^<svg/);
 		await expect(textarea).toHaveValue(/Triangle|12\.14/);
 	});
+
+	test('editing the separator value clears the preset selection', async ({ page }) => {
+		const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+		await canvas.locator('.wp-block-boldblocks-breadcrumb-block').first().click();
+
+		const toggle = page.locator('.separator-toggle');
+		await expect(toggle).toBeVisible({ timeout: 30_000 });
+
+		const textarea = page.getByLabel('Separator value', { exact: true });
+		await expect(textarea).toBeVisible({ timeout: 30_000 });
+
+		await toggle.getByRole('radio', { name: 'Triangle' }).click();
+		await expect(toggle.getByRole('radio', { name: 'Triangle' })).toHaveAttribute('aria-checked', 'true');
+
+		// A value that is not a preset leaves no preset selected.
+		await textarea.click();
+		await textarea.press('Control+a');
+		await textarea.pressSequentially(
+			'<svg xmlns="http://www.w3.org/2000/svg" width="1em" height="1em" viewBox="0 0 16 16"><path d="M2 2 L8 8" /></svg>'
+		);
+
+		await expect(toggle.getByRole('radio', { name: 'Triangle' })).toHaveAttribute('aria-checked', 'false');
+		await expect(toggle.getByRole('radio', { name: 'Chevron' })).toHaveAttribute('aria-checked', 'false');
+		await expect(toggle.getByRole('radio', { name: 'Arrow' })).toHaveAttribute('aria-checked', 'false');
+	});
 });
