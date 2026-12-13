@@ -21,7 +21,7 @@ class Stubbed_Breadcrumbs extends \BreadcrumbBlock\Breadcrumbs {
 	 * @return string
 	 */
 	protected function kses_separator_svg( string $svg ): string {
-		// Uses the same allowlist builder as production, extension included.
+		// Uses the same static allowlist as production.
 		$allowed = $this->get_separator_svg_allowed();
 
 		return (string) preg_replace_callback(

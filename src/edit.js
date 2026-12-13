@@ -27,11 +27,82 @@ import "./editor.scss";
 /**
  * Internal dependencies
  */
+import {
+  SVG_SEPARATORS,
+  TEXT_SEPARATORS,
+  findSvgSeparator,
+} from "./separators";
 import { sanitizeGap } from "./gap";
 
 /**
  * @typedef {import('@wordpress/element').WPElement} WPElement
  */
+
+/**
+ * The separator presets offered in the sidebar. Text presets are stored as text;
+ * SVG presets are stored as markup and drawn in the preview with createElement,
+ * never with dangerouslySetInnerHTML.
+ *
+ * @type {{ key: string, label: string|WPElement, ariaLabel: string, value: string }[]}
+ */
+const separatorOptions = TEXT_SEPARATORS.map((value) => ({
+  key: value,
+  label: value,
+  ariaLabel: value,
+  value,
+})).concat(
+  SVG_SEPARATORS.map((preset) => ({
+    key: preset.key,
+    label: (
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        fill="currentColor"
+        width="1em"
+        height="1em"
+        viewBox="0 0 16 16"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path fillRule={preset.fillRule} d={preset.path} />
+      </svg>
+    ),
+    ariaLabel: preset.label,
+    value: preset.value,
+  }))
+);
+
+/**
+ * Renders a separator inside the editor preview.
+ *
+ * The separator is a stored block attribute: only the presets above are drawn,
+ * any other value is shown as text.
+ *
+ * @param {Object} props       Component props.
+ * @param {string} props.value The separator attribute.
+ *
+ * @return {WPElement} The separator element.
+ */
+function Separator({ value }) {
+  const preset = findSvgSeparator(value);
+
+  if (preset) {
+    return (
+      <span className="sep">
+        <svg
+          xmlns="http://www.w3.org/2000/svg"
+          fill="currentColor"
+          width="1em"
+          height="1em"
+          viewBox="0 0 16 16"
+        >
+          <path fillRule={preset.fillRule} d={preset.path} />
+        </svg>
+      </span>
+    );
+  }
+
+  return <span className="sep">{value}</span>;
+}
 
 /**
  * The edit function describes the structure of your block in the context of the
@@ -55,7 +126,7 @@ import { sanitizeGap } from "./gap";
 export default function Edit({
   attributes: {
     gap = ".4em",
-    separator,
+    separator = "",
     hideHomePage,
     hideCurrentPage,
     homeText,
@@ -75,67 +146,6 @@ export default function Edit({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
-
-  const separatorOptions = [
-    { label: "/", value: "/" },
-    { label: "•", value: "•" },
-    { label: "→", value: "→" },
-    { label: "‣", value: "‣" },
-    {
-      label: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="currentColor"
-          width="1em"
-          height="1em"
-          viewBox="0 0 16 16"
-        >
-          <path d="m12.14 8.753-5.482 4.796c-.646.566-1.658.106-1.658-.753V3.204a1 1 0 0 1 1.659-.753l5.48 4.796a1 1 0 0 1 0 1.506z" />
-        </svg>
-      ),
-      value: `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">
-      <path d="m12.14 8.753-5.482 4.796c-.646.566-1.658.106-1.658-.753V3.204a1 1 0 0 1 1.659-.753l5.48 4.796a1 1 0 0 1 0 1.506z"/>
-    </svg>`,
-    },
-    {
-      label: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="currentColor"
-          width="1em"
-          height="1em"
-          viewBox="0 0 16 16"
-        >
-          <path
-            fillRule="evenodd"
-            d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"
-          />
-        </svg>
-      ),
-      value: `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">
-      <path fill-rule="evenodd" d="M4.646 1.646a.5.5 0 0 1 .708 0l6 6a.5.5 0 0 1 0 .708l-6 6a.5.5 0 0 1-.708-.708L10.293 8 4.646 2.354a.5.5 0 0 1 0-.708z"/>
-    </svg>`,
-    },
-    {
-      label: (
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          fill="currentColor"
-          width="1em"
-          height="1em"
-          viewBox="0 0 16 16"
-        >
-          <path
-            fillRule="evenodd"
-            d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"
-          />
-        </svg>
-      ),
-      value: `<svg xmlns="http://www.w3.org/2000/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">
-      <path fill-rule="evenodd" d="M1 8a.5.5 0 0 1 .5-.5h11.793l-3.147-3.146a.5.5 0 0 1 .708-.708l4 4a.5.5 0 0 1 0 .708l-4 4a.5.5 0 0 1-.708-.708L13.293 8.5H1.5A.5.5 0 0 1 1 8z"/>
-    </svg>`,
-    },
-  ];
 
   const gapLabel = __("Gap", "breadcrumb-block");
   const safeGap = sanitizeGap(gap);
@@ -201,11 +211,12 @@ export default function Edit({
                   className="separator-toggle"
                   __next40pxDefaultSize
                 >
-                  {separatorOptions.map(({ label, value }) => (
+                  {separatorOptions.map(({ key, label, ariaLabel, value }) => (
                     <ToggleGroupControlOption
-                      key={value}
+                      key={key}
                       value={value}
                       label={label}
+                      aria-label={ariaLabel}
                       __next40pxDefaultSize
                     />
                   ))}
@@ -460,12 +471,7 @@ export default function Edit({
                   {labels?.home ? labels.home : __("Home", "breadcrumb-block")}
                 </span>
               </a>
-              <span
-                className="sep"
-                dangerouslySetInnerHTML={{
-                  __html: separator,
-                }}
-              />
+              <Separator value={separator} />
             </li>
             <li className="breadcrumb-item breadcrumb-item--parent">
               <a href="#breadcrumb-parent-page">
@@ -473,12 +479,7 @@ export default function Edit({
                   {__("Parent page", "breadcrumb-block")}
                 </span>
               </a>
-              <span
-                className="sep"
-                dangerouslySetInnerHTML={{
-                  __html: separator,
-                }}
-              />
+              <Separator value={separator} />
             </li>
             <li className="breadcrumb-item breadcrumb-item--current">
               <span className="breadcrumb-item-name">

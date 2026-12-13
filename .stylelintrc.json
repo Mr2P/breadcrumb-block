@@ -1,5 +1,12 @@
 {
   "extends": ["@wordpress/stylelint-config/scss-stylistic"],
+  "ignoreFiles": [
+    "tests/playwright-report/**",
+    "tests/e2e-proof/**",
+    "build/**",
+    "vendor/**",
+    "node_modules/**"
+  ],
   "rules": {
     "selector-class-pattern": null,
     "@stylistic/indentation": 2,

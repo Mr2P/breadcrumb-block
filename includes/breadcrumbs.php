@@ -288,6 +288,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 * @return string The breadcrumb trail markup.
 		 */
 		public function get_breadcrumb_trail( array $args = [] ): string {
+			// Sanitize the stored block attribute before a developer filter can
+			// replace it. A changed filter value gets the broader SVG cleanup below.
+			$separator_attribute = isset( $args['separator'] ) && is_string( $args['separator'] ) ? $args['separator'] : '';
+			$separator_attribute = $this->sanitize_separator_attribute( $separator_attribute );
+			$args['separator']   = $separator_attribute;
+
 			// Parse args.
 			$args = $this->parse_args( $args );
 
@@ -302,6 +308,14 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			// Build the breadcrumb trail if has some items.
 			if ( 0 < $item_count ) {
+				// The separator is resolved once per trail, not once per item. A
+				// filter may supply any SVG, but dangerous markup is still removed.
+				$separator_markup = $item_count > 1 && isset( $args['separator'] ) && is_string( $args['separator'] ) ? $args['separator'] : '';
+
+				if ( $separator_markup !== $separator_attribute ) {
+					$separator_markup = $this->prepare_custom_separator( $separator_markup );
+				}
+
 				// Before.
 				$breadcrumb .= $args['before'];
 
@@ -310,7 +324,7 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 				// Loop through the items and add them to the list.
 				foreach ( $this->items as $key => $crumb ) {
-					$breadcrumb .= $this->get_breadcrumb_item( $crumb, $key, $item_count, $args );
+					$breadcrumb .= $this->get_breadcrumb_item( $crumb, $key, $item_count, $args, $separator_markup );
 				}
 
 				// Close the unordered list.
@@ -391,66 +405,6 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		}
 
 		/**
-		 * Build the safe markup for the separator.
-		 *
-		 * The separator is a block attribute, so it can not be trusted as HTML:
-		 * only the SVG presets the editor offers render as icons. Every other
-		 * value is escaped text, which also keeps a shortcode out of the output.
-		 *
-		 * @param string $separator The separator attribute.
-		 * @return string
-		 */
-		private function get_separator_markup( string $separator ): string {
-			$separator = trim( $separator );
-
-			if ( $this->is_allowed_separator_svg( $separator ) ) {
-				return $this->normalize_separator_svg( $separator );
-			}
-
-			return $this->escape_separator_text( $separator );
-		}
-
-		/**
-		 * Check whether the value is one of the inline SVG separators the editor offers.
-		 *
-		 * @param string $separator The separator attribute.
-		 * @return bool
-		 */
-		private function is_allowed_separator_svg( string $separator ): bool {
-			return 1 === preg_match(
-				'/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">(?:<path (?:(?:d|fill-rule|clip-rule)="[A-Za-z0-9 ,.\-]+"\s*)+(?:\/>|><\/path>))+<\/svg>$/',
-				$this->normalize_separator_svg( $separator )
-			);
-		}
-
-		/**
-		 * Normalize a stored SVG separator before the preset match.
-		 *
-		 * The previous editor serialised the same presets with whitespace
-		 * between the tags, so a saved block keeps that value: the whitespace
-		 * is not content, and dropping it lets the value match the preset.
-		 *
-		 * @param string $svg The separator attribute.
-		 * @return string
-		 */
-		private function normalize_separator_svg( string $svg ): string {
-			return (string) preg_replace( '/>\s+</', '><', trim( $svg ) );
-		}
-
-		/**
-		 * Escape a separator that is not an icon.
-		 *
-		 * @param string $separator The separator text.
-		 * @return string
-		 */
-		private function escape_separator_text( string $separator ): string {
-			// Keep a separator given as an entity (e.g. &raquo;) as a single entity.
-			$escaped = htmlspecialchars( trim( $separator ), ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
-
-			return $this->encode_shortcode_brackets( $escaped );
-		}
-
-		/**
 		 * Insert a value into a label.
 		 *
 		 * The label comes from the block attributes or a filter, so it is not
@@ -486,13 +440,14 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		/**
 		 * Build the markup of a single breadcrumb item.
 		 *
-		 * @param array $crumb      The crumb: [ name, link, attrs ].
-		 * @param int   $key        Zero-based item index.
-		 * @param int   $item_count Total number of items in the trail.
-		 * @param array $args       Parsed trail arguments.
+		 * @param array  $crumb            The crumb: [ name, link, attrs ].
+		 * @param int    $key              Zero-based item index.
+		 * @param int    $item_count       Total number of items in the trail.
+		 * @param array  $args             Parsed trail arguments.
+		 * @param string $separator_markup The resolved separator, shared by every item.
 		 * @return string The list item markup.
 		 */
-		private function get_breadcrumb_item( array $crumb, int $key, int $item_count, array $args ): string {
+		private function get_breadcrumb_item( array $crumb, int $key, int $item_count, array $args, string $separator_markup ): string {
 			// Item position.
 			$item_position = $key + 1;
 
@@ -508,8 +463,8 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 				$item .= sprintf( '<span class="breadcrumb-item-name">%1$s</span>', esc_html( $item_name ) );
 			}
 
-			if ( $item_count !== $item_position && $args['separator'] ) {
-				$item .= sprintf( '<span class="sep">%s</span>', $this->get_separator_markup( (string) $args['separator'] ) );
+			if ( $item_count !== $item_position && '' !== $separator_markup ) {
+				$item .= sprintf( '<span class="sep">%s</span>', $separator_markup );
 			}
 
 			// Add list item classes.
@@ -540,6 +495,261 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 
 			// Build the list item.
 			return sprintf( '<%1$s %2$s>%3$s</%1$s>', tag_escape( $args['item_tag'] ), $attributes, $item );
+		}
+
+		/**
+		 * The SVG elements and attributes a separator may contain.
+		 *
+		 * Only drawing data is allowed: no styles, no scripts, no URLs, so a
+		 * custom separator can not navigate, run code, or load anything.
+		 *
+		 * @var array<string, array<string, mixed>>
+		 */
+		private const SEPARATOR_SVG_ALLOWED = [
+			'svg'      => [
+				'xmlns'           => true,
+				'width'           => true,
+				'height'          => true,
+				'viewbox'         => true,
+				'fill'            => true,
+				'fill-rule'       => true,
+				'clip-rule'       => true,
+				'stroke'          => true,
+				'stroke-width'    => true,
+				'stroke-linecap'  => true,
+				'stroke-linejoin' => true,
+				'role'            => true,
+				'aria-hidden'     => true,
+				'aria-label'      => true,
+				'class'           => true,
+				'focusable'       => true,
+			],
+			'path'     => [
+				'd'               => true,
+				'fill'            => true,
+				'fill-rule'       => true,
+				'clip-rule'       => true,
+				'stroke'          => true,
+				'stroke-width'    => true,
+				'stroke-linecap'  => true,
+				'stroke-linejoin' => true,
+				'opacity'         => true,
+			],
+			'title'    => [],
+			'g'        => [
+				'transform' => true,
+				'opacity'   => true,
+				'fill'      => true,
+				'stroke'    => true,
+			],
+			'rect'     => [
+				'x'      => true,
+				'y'      => true,
+				'width'  => true,
+				'height' => true,
+				'rx'     => true,
+				'ry'     => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'circle'   => [
+				'cx'     => true,
+				'cy'     => true,
+				'r'      => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'ellipse'  => [
+				'cx'     => true,
+				'cy'     => true,
+				'rx'     => true,
+				'ry'     => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'line'     => [
+				'x1'     => true,
+				'y1'     => true,
+				'x2'     => true,
+				'y2'     => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'polyline' => [
+				'points' => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'polygon'  => [
+				'points' => true,
+				'fill'   => true,
+				'stroke' => true,
+			],
+			'text'     => [
+				'x'           => true,
+				'y'           => true,
+				'font-size'   => true,
+				'font-weight' => true,
+				'text-anchor' => true,
+				'fill'        => true,
+			],
+			'tspan'    => [
+				'x'         => true,
+				'y'         => true,
+				'font-size' => true,
+				'fill'      => true,
+			],
+		];
+
+		/**
+		 * Elements whose content is kept: drawing markup and text. Anything
+		 * else loses its content as well as its tags, because KSES would keep
+		 * the text of an unknown element as visible markup text.
+		 *
+		 * @var string[]
+		 */
+		private const SEPARATOR_SVG_CONTENT_ELEMENTS = [ 'svg', 'path', 'title', 'g', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'tspan' ];
+
+		/**
+		 * Check whether the value is one of the inline SVG separators the editor offers.
+		 *
+		 * Block themes render blocks with do_blocks(), so the block output is
+		 * passed to do_shortcode() by core: a separator can never be free HTML.
+		 *
+		 * @param string $separator The separator attribute.
+		 * @return bool
+		 */
+		private function is_allowed_separator_svg( string $separator ): bool {
+			return 1 === preg_match(
+				'/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" fill="currentColor" width="1em" height="1em" viewBox="0 0 16 16">(?:<path (?:(?:d|fill-rule|clip-rule)="[A-Za-z0-9 ,.\-]+"\s*)+(?:\/>|><\/path>))+<\/svg>$/',
+				$this->normalize_separator_svg( $separator )
+			);
+		}
+
+		/**
+		 * Normalize a stored SVG separator before the preset match.
+		 *
+		 * The previous editor serialised the same presets with whitespace
+		 * between the tags, so a saved block keeps that value: the whitespace
+		 * is not content, and dropping it lets the value match the preset.
+		 *
+		 * @param string $svg The separator attribute.
+		 * @return string
+		 */
+		private function normalize_separator_svg( string $svg ): string {
+			return (string) preg_replace( '/>\s+</', '><', trim( $svg ) );
+		}
+
+		/**
+		 * Sanitize a separator supplied in block markup.
+		 *
+		 * Only the SVG presets the editor offers render as icons. Every other
+		 * value is escaped text, which also keeps a shortcode out of the output.
+		 * A separator supplied later by breadcrumb_block_get_args is handled by
+		 * prepare_custom_separator() instead, so custom safe SVG is possible.
+		 *
+		 * @param string $separator The separator attribute.
+		 * @return string
+		 */
+		private function sanitize_separator_attribute( string $separator ): string {
+			$separator = trim( $separator );
+
+			if ( $this->is_allowed_separator_svg( $separator ) ) {
+				return $this->normalize_separator_svg( $separator );
+			}
+
+			return $this->escape_separator_text( $separator );
+		}
+
+		/**
+		 * Reduce a filter-supplied separator to safe SVG drawing markup or text.
+		 *
+		 * Unlike the stored attribute, a developer filter may supply an icon that
+		 * is not an editor preset. The static allowlist keeps drawing and
+		 * accessibility attributes while removing scripts, URLs and event handlers.
+		 *
+		 * @param string $svg The separator returned by breadcrumb_block_get_args.
+		 * @return string
+		 */
+		protected function prepare_custom_separator( string $svg ): string {
+			$svg = trim( $svg );
+
+			// Not a single SVG element: there is no icon to keep.
+			if ( ! preg_match( '/^<svg[\s>]/i', $svg ) ) {
+				return $this->escape_separator_text( $svg );
+			}
+
+			// KSES drops a disallowed element but keeps its text content, so the
+			// content of every element that is not drawing markup goes first.
+			$svg = (string) preg_replace(
+				'#<(?!(?i:' . implode( '|', self::SEPARATOR_SVG_CONTENT_ELEMENTS ) . ')[\s>/])([a-z][a-z0-9-]*)\b[^>]*>.*?</\1\s*>#is',
+				'',
+				$svg
+			);
+
+			$svg = $this->kses_separator_svg( $svg );
+
+			// Everything was dropped: escaping the value is visible, an empty
+			// icon is not, so the site can tell its icon needs a fix.
+			if ( 1 !== preg_match( '/^<svg[\s>]/i', trim( $svg ) ) ) {
+				return $this->escape_separator_text( $svg );
+			}
+
+			return $this->has_drawable_content( $svg ) ? $this->encode_shortcode_brackets( trim( $svg ) ) : $this->escape_separator_text( $svg );
+		}
+
+		/**
+		 * Check whether an SVG still draws something after sanitising.
+		 *
+		 * @param string $svg The sanitised SVG markup.
+		 * @return bool
+		 */
+		private function has_drawable_content( string $svg ): bool {
+			$content = (string) preg_replace( '/^<svg[\s>][^>]*>/i', '', $svg );
+			$content = (string) preg_replace( '/<\/svg\s*>$/i', '', $content );
+			$content = (string) preg_replace( '/<title\b[^>]*>.*?<\/title\s*>/is', '', $content );
+			$content = (string) preg_replace( '/<\/?(?:g|svg)\b[^>]*>/i', '', $content );
+
+			return '' !== trim( $content );
+		}
+
+		/**
+		 * Escape a separator that is not an icon.
+		 *
+		 * The trail is rendered inside content that core passes to do_shortcode(),
+		 * so the brackets of a shortcode are encoded here as well: neither the
+		 * block attribute nor a filtered icon may render a shortcode.
+		 *
+		 * @param string $separator The separator text.
+		 * @return string
+		 */
+		private function escape_separator_text( string $separator ): string {
+			// Keep a separator given as an entity (e.g. &raquo;) as a single entity.
+			$escaped = htmlspecialchars( trim( $separator ), ENT_NOQUOTES | ENT_SUBSTITUTE, 'UTF-8', false );
+
+			return $this->encode_shortcode_brackets( $escaped );
+		}
+
+		/**
+		 * Run a filter-supplied icon through KSES with the separator allowlist.
+		 *
+		 * A separate method so the WordPress boundary is the only thing that
+		 * has to be stubbed.
+		 *
+		 * @param string $svg The SVG markup to filter.
+		 * @return string
+		 */
+		protected function kses_separator_svg( string $svg ): string {
+			return (string) wp_kses( $svg, $this->get_separator_svg_allowed() );
+		}
+
+		/**
+		 * Return the static allowlist for a filter-supplied SVG separator.
+		 *
+		 * @return array<string, array<string, mixed>>
+		 */
+		protected function get_separator_svg_allowed(): array {
+			return self::SEPARATOR_SVG_ALLOWED;
 		}
 
 		/**

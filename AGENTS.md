@@ -43,6 +43,7 @@ yarn build
 | `src/block.json`                     | Block metadata, attributes, supports (source of truth; copied to `build/` by `yarn build`).                                     |
 | `src/index.js`                       | Block registration (`registerBlockType`, no `save` - server-rendered only).                                                     |
 | `src/edit.js`                        | Editor UI (InspectorControls: block settings + labels).                                                                         |
+| `src/separators.js`                  | Separator presets and the lookup that maps a stored value back to its drawing data.                                             |
 | `src/breadcrumb-panel.js`            | Post editor sidebar panel: short title and primary term fields.                                                                 |
 | `src/gap.js`                         | Editor mirror of the server gap sanitizer (CSS length allowlist).                                                               |
 | `src/style.scss` / `src/editor.scss` | Front-end / editor styles.                                                                                                      |
@@ -60,7 +61,7 @@ yarn build
 | -------------------------------- | ------------------------------------------------------------------------------------------------------ |
 | `yarn lint`                      | All lint: JS, CSS, PHP syntax (parallel-lint), WPCS.                                                   |
 | `yarn test`                      | All unit tests: JS (Vitest) + PHP (PHPUnit).                                                           |
-| `yarn test:js`                   | JS unit tests only (Vitest via `wp-scripts`; `src/**/*.test.js`).                                       |
+| `yarn test:js`                   | JS unit tests only (Vitest via `wp-scripts`; `src/**/*.test.js` and `tests/e2e/helpers/**/*.test.ts`). |
 | `yarn test:php`                  | PHP unit tests only (`tests/php/`, pure unit - no WordPress boot).                                     |
 | `yarn verify`                    | Full gate: `lint` + `test` + `build`. Run before opening a pull request.                               |
 | `yarn test:e2e`                  | Playwright E2E suite against an existing WordPress site (see E2E testing).                             |
@@ -129,7 +130,7 @@ E2E_ADMIN_PASSWORD=your-password
 | ----------------------------------------------------------------- | ------ | ------------------------------------ | ---------------------------------------------------------------------------------------------------------------------------- |
 | `breadcrumb_block_get_item`                                       | filter | `$item_args, $context, $breadcrumbs` | Modify/remove one item (`return false` to remove).                                                                           |
 | `breadcrumb_block_get_items`                                      | filter | `$items, $breadcrumbs`               | Modify the full items array.                                                                                                 |
-| `breadcrumb_block_get_args`                                       | filter | `$args`                              | Modify trail arguments.                                                                                                      |
+| `breadcrumb_block_get_args`                                       | filter | `$args`                              | Modify trail arguments, including a custom separator (reduced to safe SVG drawing markup or escaped text).                  |
 | `breadcrumb_block_get_breadcrumb_trail`                           | filter | `$markup, $args, $breadcrumbs`       | Modify the final HTML.                                                                                                       |
 | `breadcrumb_block_strip_shortcodes`                               | filter | `false, $breadcrumbs`                | Return `true` to strip shortcodes from the final markup. Item names and separators are neutralised regardless.               |
 | `breadcrumb_block_structured_data`                                | filter | `$markup, $breadcrumbs`              | Modify JSON-LD.                                                                                                              |
@@ -162,7 +163,7 @@ Active when `class_exists( 'woocommerce' )`. Adds shop/product category/product 
 
 - Escape all output (`esc_html`, `esc_attr`, `esc_url`), sanitize input, and check capabilities on writes.
 - The block output can be rendered inside post content or a widget and then pass through `do_shortcode()`. Crumb names are therefore bracket-encoded centrally in `get_breadcrumb_item()`; do not remove that step, and add tests for any new crumb name source.
-- The separator attribute is not trusted as HTML: only the editor's built-in SVG presets render as icons, and every other value is escaped as text. Shortcode brackets are encoded as well. Never echo the separator attribute raw.
+- The stored separator attribute is not trusted as HTML: only the editor's built-in SVG presets render as icons, and every other value is escaped as text. A replacement supplied by `breadcrumb_block_get_args` may use custom SVG, but it is reduced to a static safe-SVG allowlist. Shortcode brackets are encoded in both paths; there are no separator-specific filters.
 - Item attribute names are allowlisted before output; `data-*` names are allowed for integrations.
 - Linkless JSON-LD item URLs take the host from `home_url()`; only the path and query come from the request.
 - Prefer `WP_HTML_Tag_Processor` for HTML manipulation; never use regex on HTML.

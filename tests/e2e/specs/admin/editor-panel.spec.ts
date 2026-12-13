@@ -44,4 +44,16 @@ test.describe('Editor sidebar Breadcrumb panel', () => {
 		await expect(panel.shortTitle).toHaveValue('');
 		await expect(panel.primaryTerm).toHaveValue('0');
 	});
+
+	test('separator presets expose an accessible name', async ({ page }) => {
+		const canvas = page.frameLocator('iframe[name="editor-canvas"]');
+		await canvas.locator('.wp-block-boldblocks-breadcrumb-block').first().click();
+
+		const toggle = page.locator('.separator-toggle');
+		await expect(toggle).toBeVisible({ timeout: 30_000 });
+
+		for (const name of ['Triangle', 'Chevron', 'Arrow']) {
+			await expect(toggle.getByRole('radio', { name })).toHaveCount(1);
+		}
+	});
 });

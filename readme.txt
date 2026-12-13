@@ -177,12 +177,16 @@ You can use it in the Block Editor, Site Editor, and template files.
 = 1.2.3 =
 *Release Date - 13 December 2026*
 
+* Added    - Custom SVG separators through `breadcrumb_block_get_args`, limited to safe drawing elements and attributes
+* Improved - Separator presets are shared between the sidebar and editor preview, and values saved with whitespace between tags keep working
 * Security - Encode shortcode brackets in breadcrumb names, so a search term or filter value can not execute a shortcode in the block output
 * Security - Check the edited object in the protected meta authorization callbacks
 * Security - Sanitize the gap attribute and reject non-string separators or non-array labels before rendering
 * Security - Allowlist item attribute names and derive linkless JSON-LD item URLs from `home_url()`, so stored or visitor input cannot inject attributes or a host domain
-* Security - Restrict separators to the built-in SVG presets or escaped text
+* Security - Sanitize stored separators to the built-in SVG presets or escaped text, and filter-supplied custom SVG to safe drawing markup
+* Security - Render only known separator presets in the editor preview instead of injecting stored SVG markup
 * Fixed    - A non-text label or home text value no longer causes a fatal error
+* Fixed    - Separator icon options expose an accessible name in the editor
 
 = 1.2.2 =
 *Release Date - 02 December 2026*

@@ -19,16 +19,26 @@ Constructor hooks:
 
 ## Lifecycle
 
-`get_breadcrumb_trail( $args = [] )` is the only entry point (called by the block render callback, or directly by themes):
+`get_breadcrumb_trail( $args = [] )` is the only entry point (called by the block render callback, or directly by themes). `get_instance()` builds via `new static()`, so a subclass can override the protected boundaries (`prepare_custom_separator()`, `kses_separator_svg()`) in tests and in site code.
 
-1. `parse_args( $args )` - merges with defaults, fills default labels, applies `breadcrumb_block_get_args` filter.
-2. `reset()` - clears old items (important: the instance is a singleton shared across renders).
-3. `generate()` - builds `$items` from the current query.
-4. Renders the trail HTML.
-5. Applies `breadcrumb_block_strip_shortcodes` filter (default `false`; return `true` to run `strip_shortcodes()` on the markup).
-6. Applies `breadcrumb_block_get_breadcrumb_trail` filter on the final HTML.
-7. Fires `breadcrumb_block_render_breadcrumb_trail` action (triggers structured data generation).
-8. Returns the string, or echoes it (and returns an empty string) when `$args['echo']` is `true`.
+1. The incoming `separator` argument (the stored block attribute when called by the block) goes through `sanitize_separator_attribute()`: only an exact editor SVG preset survives as markup; every other value is escaped text.
+2. `parse_args( $args )` - merges with defaults, fills default labels, applies `breadcrumb_block_get_args`, then normalizes labels again (a non-scalar label falls back to its default). A filter can replace the already-sanitized separator.
+3. `reset()` - clears old items (important: the instance is a singleton shared across renders).
+4. `generate()` - builds `$items` from the current query.
+5. Renders the trail HTML. Each item name goes through `encode_shortcode_brackets()` so no shortcode can be found in it. The separator is resolved once per trail and shared by every item: an unchanged attribute keeps its strict handling, while a value changed by `breadcrumb_block_get_args` goes through `prepare_custom_separator()` and the general SVG allowlist.
+6. Applies `breadcrumb_block_strip_shortcodes` (default `false`; return `true` to run `strip_shortcodes()` on the markup).
+7. Applies `breadcrumb_block_get_breadcrumb_trail` filter on the final HTML.
+8. Fires `breadcrumb_block_render_breadcrumb_trail` action (triggers structured data generation).
+9. Returns the string, or echoes it (and returns an empty string) when `$args['echo']` is `true`.
+
+### Separator markup
+
+There are two trust boundaries, with no separator-specific public filters:
+
+1. **Stored block attribute:** `sanitize_separator_attribute()` accepts only the editor presets matched by `is_allowed_separator_svg()`, after whitespace between tags is normalized by `normalize_separator_svg()`. Every other value goes through `escape_separator_text()`: `htmlspecialchars()` plus `encode_shortcode_brackets()`, so it is neither HTML nor a shortcode.
+2. **Filter-supplied value:** if `breadcrumb_block_get_args` changes the separator, `prepare_custom_separator()` accepts a broader custom SVG. The content of elements outside `SEPARATOR_SVG_CONTENT_ELEMENTS` is removed, then `kses_separator_svg()` runs `wp_kses()` with the static `SEPARATOR_SVG_ALLOWED` list. Scripts, event handlers, URLs, inline styles and `<use>` sprites do not survive. A non-SVG value falls back to the same escaped-text handling. Shortcode brackets in SVG text are encoded, and an icon with no drawable content falls back to escaped text rather than an empty `<svg>`.
+
+`SEPARATOR_SVG_ALLOWED` covers `svg`, `title`, `path`, `g`, `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`, `text` and `tspan`, with geometry, fill, stroke, opacity, role and aria attributes. It is not filterable; `get_separator_svg_allowed()` simply returns it. The editor preset data and lookup live in `src/separators.js`, and the preview renders only those known presets.
 
 ### Default args (`parse_args`)
 
@@ -39,14 +49,14 @@ Constructor hooks:
 | `list_tag` | `ol` | List element. |
 | `item_tag` | `li` | Item element. |
 | `item_before` / `item_after` | `''` | Raw markup inside each item (currently unused by the block). |
-| `separator` | `''` | Block passes the `separator` attribute. |
+| `separator` | `''` | Strictly sanitized on input; a value changed by `breadcrumb_block_get_args` gets the general safe-SVG cleanup. |
 | `aria_label` | `Breadcrumbs` (translatable) | `aria-label` on the container. |
 | `labels` | `[]` | See labels below. |
 | `echo` | `false` | Echo instead of return. |
 
 ### Default labels (`parse_labels`)
 
-Empty label keys are filled with these defaults (all translatable, textdomain `breadcrumb-block`):
+Empty or non-scalar label keys are filled with these defaults (all translatable, textdomain `breadcrumb-block`). Scalars are cast to strings, so a label from block attributes or `breadcrumb_block_get_args` can never reach a string parameter as an array:
 
 | Key | Default | Used on |
 |-----|---------|---------|
@@ -143,7 +153,7 @@ The post is resolved first: `$post_id`, or the global `$post` when the ID is emp
 
 ## Trail markup
 
-Built in `get_breadcrumb_trail` (only when there is at least one item); the markup of each `<li>` is produced by the `get_breadcrumb_item( $crumb, $key, $item_count, $args )` helper:
+Built in `get_breadcrumb_trail` (only when there is at least one item); the separator is resolved once and the markup of each `<li>` is produced by the `get_breadcrumb_item( $crumb, $key, $item_count, $args, $separator_markup )` helper:
 
 ```
 <nav role="navigation" aria-label="{aria_label}" class="breadcrumb">
@@ -182,7 +192,7 @@ Rules:
 
 - `position` is the 1-based array index.
 - `name` is the item name with HTML entities decoded (e.g. `Search results for “%s”`), so the schema matches the text the visitor sees - item names are stored entity-encoded for safe markup output.
-- `@id` is the crumb link; for linkless crumbs it falls back to the current request URL (from `$_SERVER['HTTP_HOST']` + `REQUEST_URI`, `https` when `$_SERVER['HTTPS']` is non-empty, passed through `esc_url_raw`).
+- `@id` is the crumb link; for linkless crumbs it falls back to the current URL. The host always comes from `home_url()`; only the path and query come from the request, then the result is passed through `esc_url_raw`.
 - Filtered by `breadcrumb_block_structured_data( $markup, $breadcrumbs )`.
 - `output_structured_data()` prints it in `wp_footer` as `<script type="application/ld+json">` with `_wp_specialchars( ..., ENT_NOQUOTES, 'UTF-8', true )`.
 
@@ -190,9 +200,9 @@ Rules:
 
 `breadcrumb_block_render_block( $attributes, $content, $block )`:
 
-1. Legacy merge: `attributes.homeText` becomes `labels.home` when no custom home label is set.
-2. Calls `get_breadcrumb_trail( [ 'separator' => attributes.separator, 'labels' => attributes.labels ] )`.
-3. Inline style `--bb--crumb-gap:{gap}` when `gap` is set; classes `hide-home-page` / `hide-current-page` from the boolean attributes (CSS hides those items on the front end).
+1. Legacy merge: `attributes.homeText` becomes `labels.home` when no custom home label is set. Labels are passed through `breadcrumb_block_get_labels()`, which keeps the array shape; `parse_labels()` then drops non-scalar values back to their default.
+2. Calls `get_breadcrumb_trail( [ 'separator' => attributes.separator, 'labels' => attributes.labels ] )`. The separator attribute is sanitized before `breadcrumb_block_get_args` runs; see Separator markup above.
+3. Inline style `--bb--crumb-gap:{gap}` when `gap` is a CSS length (`breadcrumb_block_sanitize_gap()`: unitless `0` or a number with a supported unit, never a free declaration); the editor preview mirrors the same check in `src/gap.js`. Classes `hide-home-page` / `hide-current-page` from the boolean attributes (CSS hides those items on the front end).
 4. Wraps everything: `sprintf( '<div %1$s>%2$s</div>', get_block_wrapper_attributes( ... ), $trail )`.
 
 Note: hiding home/current page is CSS-based (`hide-home-page` / `hide-current-page` classes), while the JSON-LD still contains all items.

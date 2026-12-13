@@ -7,6 +7,8 @@ module.exports = [
       "vitest.config.ts",
       "tests/e2e/**",
       "tests/playwright.config.ts",
+      "tests/playwright-report/**",
+      "tests/e2e-proof/**",
       "**/build/**",
       "**/node_modules/**",
       "**/vendor/**",
