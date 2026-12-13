@@ -4,7 +4,7 @@ Tags:              breadcrumb, block, SEO, navigation, WooCommerce
 Requires PHP:      8.0
 Requires at least: 7.1
 Tested up to:      7.2
-Stable tag:        1.2.2
+Stable tag:        1.2.3
 License:           GPL-2.0-or-later
 License URI:       https://www.gnu.org/licenses/gpl-2.0.html
 Donate link:       https://boldblocks.net?utm_source=wp.org&utm_campaign=readme&utm_medium=link&utm_content=Breadcrumb+Block+Donate
@@ -173,6 +173,16 @@ You can use it in the Block Editor, Site Editor, and template files.
 1. Block settings
 
 == Changelog ==
+
+= 1.2.3 =
+*Release Date - 13 December 2026*
+
+* Security - Encode shortcode brackets in breadcrumb names, so a search term or filter value can not execute a shortcode in the block output
+* Security - Check the edited object in the protected meta authorization callbacks
+* Security - Sanitize the gap attribute and reject non-string separators or non-array labels before rendering
+* Security - Allowlist item attribute names and derive linkless JSON-LD item URLs from `home_url()`, so stored or visitor input cannot inject attributes or a host domain
+* Security - Restrict separators to the built-in SVG presets or escaped text
+* Fixed    - A non-text label or home text value no longer causes a fatal error
 
 = 1.2.2 =
 *Release Date - 02 December 2026*
