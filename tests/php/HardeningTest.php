@@ -181,6 +181,34 @@ class HardeningTest extends TestCase {
 	}
 
 	/**
+	 * A filter that replaces the whole items array with a broken item must
+	 * not take the front end down either.
+	 *
+	 * @return void
+	 */
+	public function test_non_array_item_from_the_items_filter_does_not_break_the_trail() {
+		$this->override_apply_filters(
+			static function ( $hook_name, $value ) {
+				if ( 'breadcrumb_block_get_items' === $hook_name ) {
+					return [ 'not-an-item', [ 'Home', 'http://example.org/', [] ] ];
+				}
+
+				return $value;
+			}
+		);
+
+		$this->stub_query_conditionals( [ 'is_home' ] );
+		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
+		Monkey\Functions\when( 'single_post_title' )->justReturn( 'Blog' );
+
+		$markup = Breadcrumbs::get_instance()->get_breadcrumb_trail( [] );
+
+		// The broken item is dropped, the rest of the trail is rendered.
+		$this->assertStringContainsString( 'Home', $markup );
+		$this->assertStringNotContainsString( 'not-an-item', $markup );
+	}
+
+	/**
 	 * An author that does not exist must not raise an error.
 	 *
 	 * @return void

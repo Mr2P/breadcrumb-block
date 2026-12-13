@@ -128,7 +128,7 @@ Finally applies the `breadcrumb_block_get_items` filter to the whole array.
 | `add_crumbs_date` | Year, month, then day (day has no link). | year/month | `date_year`, `date_month`, `date_day` |
 | `add_crumbs_tax` | Taxonomy plural label (no link), term ancestors, then the term. | term only | `taxonomy`, `term` |
 | `add_crumbs_author` | `author` label with display name, no link. | no | `author` |
-| `search_trail` | `searchResult` label, link is the search URL without `paged`. | yes | `search` |
+| `search_trail` | `searchResult` label, link is the search URL without `paged`. The link is rooted at `home_url()`: the request only contributes its path and query (`get_site_relative_uri()`), so a forged request can not turn the crumb into a link to another host. | yes | `search` |
 | `paged_trail` | `page` label with the page number, no link. | no | `paged` |
 
 ### `add_crumbs_single( $post_id = 0, $permalink = '' )` breakdown
@@ -197,7 +197,7 @@ Rules:
 - `name` is the item name with HTML entities decoded (e.g. `Search results for “%s”`), so the schema matches the text the visitor sees - item names are stored entity-encoded for safe markup output.
 - `@id` is the crumb link; for linkless crumbs it falls back to the current URL. The host always comes from `home_url()`; only the path and query come from the request, then the result is passed through `esc_url_raw`.
 - Filtered by `breadcrumb_block_structured_data( $markup, $breadcrumbs )`.
-- `output_structured_data()` prints it in `wp_footer` as `<script type="application/ld+json">` with `_wp_specialchars( ..., ENT_NOQUOTES, 'UTF-8', true )`.
+- `output_structured_data()` prints it in `wp_footer` as `<script type="application/ld+json">` with `wp_json_encode( ..., JSON_HEX_TAG )`. The JSON is printed as it is: a script block is raw text, so HTML entities in it are never decoded and the schema would show the escaped text instead of the text the visitor sees. `JSON_HEX_TAG` encodes the angle brackets, so no name can close the script tag.
 
 ## Block render callback (`breadcrumb-block.php`)
 

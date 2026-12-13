@@ -181,15 +181,13 @@ You can use it in the Block Editor, Site Editor, and template files.
 = 1.2.3 =
 *Release Date - 13 December 2026*
 
-* Added    - Custom SVG separators through `breadcrumb_block_get_args`, limited to safe drawing elements and attributes
 * Added    - A "Separator value" field in the block settings: it holds the text or SVG markup between the items, and picking a preset fills it
-* Improved - Separator presets are shared between the sidebar and editor preview, and values saved with whitespace between tags keep working
-* Improved - A custom SVG separator in the block markup renders as an icon, so it no longer needs a PHP filter
-* Improved - The selected separator preset is cleared when the separator value no longer matches a preset
-* Security - Sanitize the separator the same way wherever it comes from: the value stored in the block markup and a value supplied by `breadcrumb_block_get_args` both keep safe drawing attributes only, everything else is escaped text, and the editor preview parses it with the same allowlist
 * Security - Escape shortcode brackets in breadcrumb names, allowlist item attribute names, sanitize the gap and labels, check the edited object in the protected meta callbacks, and derive linkless JSON-LD item URLs from `home_url()`
+* Security - The search crumb link is rooted at the site URL, so a forged request can not turn it into a link to another host
 * Fixed    - A non-text label or home text value no longer causes a fatal error
 * Fixed    - Separator icon options expose an accessible name in the editor
+* Fixed    - An SVG separator without attributes on the root element renders as an icon again, and an SVG that draws nothing falls back to text, the way the editor preview shows it
+* Fixed    - The structured data shows the same text as the trail
 * Deprecated - `breadcrumb_block_strip_shortcodes`: item names and separators are always neutralised, so the hook is no longer needed for shortcode safety and will be removed in 2.0.0
 
 = 1.2.2 =

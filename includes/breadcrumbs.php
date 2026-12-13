@@ -191,6 +191,10 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			// Filter the items array.
 			$this->items = apply_filters( 'breadcrumb_block_get_items', $this->items, $this );
 
+			// A filter may return anything: only an item can be rendered, and
+			// the items are a list, so the positions stay in order.
+			$this->items = array_values( array_filter( (array) $this->items, 'is_array' ) );
+
 			return $this->get_items();
 		}
 
