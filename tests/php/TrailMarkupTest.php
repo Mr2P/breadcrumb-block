@@ -35,7 +35,7 @@ class TrailMarkupTest extends TestCase {
 			. '<ol class="breadcrumb-items">'
 			. '<li class="breadcrumb-item breadcrumb-item--parent breadcrumb-item--home">'
 			. '<a href="http://example.org/"><span class="breadcrumb-item-name">Home</span></a>'
-			. '<span class="sep">/</span></li>'
+			. '<span class="sep" aria-hidden="true">/</span></li>'
 			. '<li class="breadcrumb-item breadcrumb-item--current" aria-current="page"><span class="breadcrumb-item-name">Blog</span></li>'
 			. '</ol></nav>';
 

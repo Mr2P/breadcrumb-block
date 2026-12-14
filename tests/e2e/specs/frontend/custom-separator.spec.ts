@@ -37,6 +37,7 @@ test.describe('Custom separator', () => {
 		await page.goto(postUrl);
 
 		const sep = page.locator('nav.breadcrumb').first().locator('span.sep').first();
+		await expect(sep).toHaveAttribute('aria-hidden', 'true');
 		await expect(sep.locator('svg')).toHaveCount(1);
 		await expect(sep.locator('svg[onload]')).toHaveCount(0);
 		await expect(sep.locator('svg script')).toHaveCount(0);

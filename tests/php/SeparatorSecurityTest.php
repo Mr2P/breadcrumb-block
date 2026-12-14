@@ -18,18 +18,18 @@ use Brain\Monkey;
 class SeparatorSecurityTest extends TestCase {
 
 	/**
-	 * Render the block and return the markup inside its separator span.
+	 * Render the block and return its full markup.
 	 *
 	 * @param string $separator The stored separator attribute.
 	 * @return string
 	 */
-	private function block_separator_markup( string $separator ): string {
+	private function render_block_markup( string $separator ): string {
 		$this->stub_query_conditionals( [ 'is_home' ] );
 		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
 		Monkey\Functions\when( 'single_post_title' )->justReturn( 'Blog' );
 		Monkey\Functions\when( 'get_block_wrapper_attributes' )->justReturn( '' );
 
-		$markup = \BreadcrumbBlock\breadcrumb_block_render_block(
+		return \BreadcrumbBlock\breadcrumb_block_render_block(
 			[
 				'gap'       => '.4em',
 				'separator' => $separator,
@@ -38,8 +38,18 @@ class SeparatorSecurityTest extends TestCase {
 			'',
 			new \WP_Block()
 		);
+	}
 
-		if ( ! preg_match( '#<span class="sep">(.*?)</span>#s', $markup, $matches ) ) {
+	/**
+	 * Render the block and return the markup inside its separator span.
+	 *
+	 * @param string $separator The stored separator attribute.
+	 * @return string
+	 */
+	private function block_separator_markup( string $separator ): string {
+		$markup = $this->render_block_markup( $separator );
+
+		if ( ! preg_match( '#<span class="sep"(?: aria-hidden="true")?>(.*?)</span>#s', $markup, $matches ) ) {
 			return '';
 		}
 
@@ -47,12 +57,13 @@ class SeparatorSecurityTest extends TestCase {
 	}
 
 	/**
-	 * Return a separator supplied through breadcrumb_block_get_args.
+	 * Return the full trail markup with a separator supplied through
+	 * breadcrumb_block_get_args.
 	 *
 	 * @param string $separator The filter-supplied separator.
 	 * @return string
 	 */
-	private function filter_separator_markup( string $separator ): string {
+	private function filter_trail_markup( string $separator ): string {
 		$this->stub_query_conditionals( [ 'is_home' ] );
 		Monkey\Functions\when( 'home_url' )->justReturn( 'http://example.org/' );
 		Monkey\Functions\when( 'single_post_title' )->justReturn( 'Blog' );
@@ -66,13 +77,37 @@ class SeparatorSecurityTest extends TestCase {
 			}
 		);
 
-		$markup = \BreadcrumbBlock\Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => '/' ] );
+		return \BreadcrumbBlock\Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator' => '/' ] );
+	}
 
-		if ( ! preg_match( '#<span class="sep">(.*?)</span>#s', $markup, $matches ) ) {
+	/**
+	 * Return a separator supplied through breadcrumb_block_get_args.
+	 *
+	 * @param string $separator The filter-supplied separator.
+	 * @return string
+	 */
+	private function filter_separator_markup( string $separator ): string {
+		$markup = $this->filter_trail_markup( $separator );
+
+		if ( ! preg_match( '#<span class="sep"(?: aria-hidden="true")?>(.*?)</span>#s', $markup, $matches ) ) {
 			return '';
 		}
 
 		return $matches[1];
+	}
+
+	/**
+	 * Build a drawable SVG separator of an exact byte length.
+	 *
+	 * @param int $length The wanted length in bytes.
+	 * @return string
+	 */
+	private function separator_of_length( int $length ): string {
+		$prefix  = '<svg><path d="';
+		$suffix  = '"/></svg>';
+		$padding = max( 0, $length - strlen( $prefix ) - strlen( $suffix ) );
+
+		return $prefix . str_repeat( 'M', $padding ) . $suffix;
 	}
 
 	/**
@@ -354,5 +389,90 @@ class SeparatorSecurityTest extends TestCase {
 		$this->assertStringNotContainsString( '<a', $markup );
 		$this->assertStringNotContainsString( 'href', $markup );
 		$this->assertStringNotContainsString( 'style=', $markup );
+	}
+
+	/**
+	 * A stored separator longer than the limit is ignored.
+	 *
+	 * The value runs through regexes, so an unbounded attribute would let a
+	 * stored icon slow every front-end render down.
+	 *
+	 * @return void
+	 */
+	public function test_overlong_svg_separator_attribute_is_ignored() {
+		$markup = $this->render_block_markup( $this->separator_of_length( 5000 ) );
+
+		$this->assertStringNotContainsString( '<span class="sep"', $markup );
+		$this->assertStringNotContainsString( '<svg', $markup );
+	}
+
+	/**
+	 * A text separator longer than the limit is ignored as well.
+	 *
+	 * @return void
+	 */
+	public function test_overlong_text_separator_attribute_is_ignored() {
+		$text   = str_repeat( 'a', 5000 );
+		$markup = $this->render_block_markup( $text );
+
+		$this->assertStringNotContainsString( '<span class="sep"', $markup );
+		$this->assertStringNotContainsString( $text, $markup );
+	}
+
+	/**
+	 * The limit applies to a separator supplied by a filter too.
+	 *
+	 * @return void
+	 */
+	public function test_overlong_separator_from_a_filter_is_ignored() {
+		$markup = $this->filter_trail_markup( $this->separator_of_length( 5000 ) );
+
+		$this->assertStringNotContainsString( '<span class="sep"', $markup );
+		$this->assertStringNotContainsString( '<svg', $markup );
+	}
+
+	/**
+	 * A separator exactly at the limit still renders, so the boundary is
+	 * inclusive.
+	 *
+	 * @return void
+	 */
+	public function test_separator_at_the_length_limit_still_renders() {
+		$separator = $this->separator_of_length( 4096 );
+
+		$this->assertSame( 4096, strlen( $separator ) );
+
+		$markup = $this->render_block_markup( $separator );
+
+		$this->assertStringContainsString( '<span class="sep"', $markup );
+		$this->assertStringContainsString( '<svg', $markup );
+	}
+
+	/**
+	 * A garbage payload that would make the markup scan quadratic is dropped
+	 * by the length check before the scan starts.
+	 *
+	 * @return void
+	 */
+	public function test_overlong_separator_is_dropped_before_the_markup_scan() {
+		$payload = '<svg>' . str_repeat( '<a>', 20000 ) . '<path d="M1 1"/></svg>';
+
+		$this->assertGreaterThan( 4096, strlen( $payload ) );
+
+		$markup = $this->render_block_markup( $payload );
+
+		$this->assertStringNotContainsString( '<span class="sep"', $markup );
+		$this->assertStringNotContainsString( '<svg', $markup );
+	}
+
+	/**
+	 * The separator is decorative: assistive technology must skip it.
+	 *
+	 * @return void
+	 */
+	public function test_separator_is_hidden_from_assistive_technology() {
+		$markup = $this->render_block_markup( '/' );
+
+		$this->assertStringContainsString( '<span class="sep" aria-hidden="true">/</span>', $markup );
 	}
 }

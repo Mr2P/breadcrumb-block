@@ -151,4 +151,26 @@ describe("separator sanitizing", () => {
       )
     ).toBeNull();
   });
+
+  it("does not parse a separator over the length limit", () => {
+    const build = (length) => {
+      const prefix = '<svg><path d="';
+      const suffix = '"/></svg>';
+
+      return (
+        prefix + "M".repeat(length - prefix.length - suffix.length) + suffix
+      );
+    };
+
+    expect(build(4096)).toHaveLength(4096);
+    expect(sanitizeSeparatorSvg(build(4096))).not.toBeNull();
+    expect(sanitizeSeparatorSvg(build(4097))).toBeNull();
+  });
+
+  it("does not treat inherited object properties as allowed markup", () => {
+    expect(sanitizeSeparatorSvg("<svg><constructor/></svg>")).toBeNull();
+    expect(
+      sanitizeSeparatorSvg('<svg><constructor constructor="x"/></svg>')
+    ).toBeNull();
+  });
 });
