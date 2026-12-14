@@ -296,17 +296,22 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 * @return string The breadcrumb trail markup.
 		 */
 		public function get_breadcrumb_trail( array $args = [] ): string {
-			// Sanitize the separator before a developer filter can see it, and
-			// again after the filter ran: the same rule applies to both.
-			$args['separator'] = $this->sanitize_separator( isset( $args['separator'] ) && is_string( $args['separator'] ) ? $args['separator'] : '' );
+			// Sanitize the separator before a developer filter can see it.
+			$args['separator']   = $this->sanitize_separator( isset( $args['separator'] ) && is_string( $args['separator'] ) ? $args['separator'] : '' );
+			$sanitized_separator = $args['separator'];
 
 			// Parse args.
 			$args = $this->parse_args( $args );
 
-			// A filter may replace the separator with any value: it goes
-			// through the same sanitizer, so it can not widen the output.
-			if ( isset( $args['separator'] ) && is_string( $args['separator'] ) ) {
-				$args['separator'] = $this->sanitize_separator( $args['separator'] );
+			// A filter may replace the separator with any value: the replacement
+			// goes through the same sanitizer, so it can not widen the output.
+			// The value that already came out of the sanitizer is left alone:
+			// sanitizing it again would pay for the parse twice and could drop
+			// a value at the length limit when the markup grows while parsing.
+			$filtered_separator = $args['separator'] ?? null;
+
+			if ( is_string( $filtered_separator ) && $filtered_separator !== $sanitized_separator ) {
+				$args['separator'] = $this->sanitize_separator( $filtered_separator );
 			}
 
 			// Clear old items.
@@ -482,7 +487,9 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			}
 
 			if ( $item_count !== $item_position && '' !== $separator_markup ) {
-				$item .= sprintf( '<span class="sep">%s</span>', $separator_markup );
+				// The separator is decorative: the item names already say
+				// where the trail goes, so assistive technology skips it.
+				$item .= sprintf( '<span class="sep" aria-hidden="true">%s</span>', $separator_markup );
 			}
 
 			// Add list item classes.
@@ -516,6 +523,18 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 			// Build the list item.
 			return sprintf( '<%1$s %2$s>%3$s</%1$s>', tag_escape( $args['item_tag'] ), $attributes, $item );
 		}
+
+		/**
+		 * The longest separator value the trail parses, in bytes.
+		 *
+		 * The separator is stored in post content and is not bounded by the
+		 * editor, and the sanitizer scans it with regexes: a value longer than
+		 * this is ignored before any parsing, so a stored icon can not slow the
+		 * front end down. Real icons are a few hundred bytes.
+		 *
+		 * @var int
+		 */
+		public const SEPARATOR_MAX_LENGTH = 4096;
 
 		/**
 		 * The SVG elements and attributes a separator may contain.
@@ -628,6 +647,12 @@ if ( ! class_exists( Breadcrumbs::class ) ) {
 		 * @return string The safe separator markup.
 		 */
 		protected function sanitize_separator( string $separator ): string {
+			// A stored separator is untrusted and unbounded: fail closed before
+			// any parsing, so no attribute can make the markup scan quadratic.
+			if ( strlen( $separator ) > self::SEPARATOR_MAX_LENGTH ) {
+				return '';
+			}
+
 			$separator = trim( $separator );
 
 			// Not a single SVG element: there is no icon to keep.

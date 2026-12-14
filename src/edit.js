@@ -6,7 +6,7 @@ import clsx from "clsx";
 /**
  * WordPress dependencies
  */
-import { __ } from "@wordpress/i18n";
+import { __, sprintf } from "@wordpress/i18n";
 import { useBlockProps, InspectorControls } from "@wordpress/block-editor";
 import {
   ToggleControl,
@@ -30,9 +30,11 @@ import "./editor.scss";
  * Internal dependencies
  */
 import {
+  SEPARATOR_MAX_LENGTH,
   SVG_SEPARATORS,
   TEXT_SEPARATORS,
   findSvgSeparator,
+  isSeparatorTooLong,
   sanitizeSeparatorSvg,
 } from "./separators";
 import { sanitizeGap } from "./gap";
@@ -111,6 +113,12 @@ function SeparatorSvg({ node }) {
  * @return {WPElement} The separator element.
  */
 function Separator({ value }) {
+  // The trail ignores a value over the limit, so the preview shows nothing
+  // there either.
+  if (isSeparatorTooLong(value)) {
+    return null;
+  }
+
   const preset = findSvgSeparator(value);
 
   if (preset) {
@@ -189,9 +197,13 @@ export default function Edit({
   const safeGap = sanitizeGap(gap);
   const separatorLabel = __("Separator", "breadcrumb-block");
   const separatorValueLabel = __("Separator value", "breadcrumb-block");
-  const separatorValueHelp = __(
-    "The text or SVG markup used between the items. Picking a preset above fills this field. Scripts, links, styles and class names are removed when the block renders.",
-    "breadcrumb-block"
+  const separatorValueHelp = sprintf(
+    /* translators: %d: maximum number of characters. */
+    __(
+      "The text or SVG markup used between the items, %d characters at most. Picking a preset above fills this field. Scripts, links, styles and class names are removed when the block renders.",
+      "breadcrumb-block"
+    ),
+    SEPARATOR_MAX_LENGTH
   );
   const separatorValuePlaceholder = __(
     "SVG markup or text",
@@ -287,6 +299,7 @@ export default function Edit({
                     onChange={(value) => setAttributes({ separator: value })}
                     placeholder={separatorValuePlaceholder}
                     help={separatorValueHelp}
+                    maxLength={SEPARATOR_MAX_LENGTH}
                     rows={3}
                     __nextHasNoMarginBottom
                   />

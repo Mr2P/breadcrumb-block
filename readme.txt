@@ -70,7 +70,7 @@ No complicated setup, no bloated features. Just a lightweight breadcrumb block w
 
 4. How to use a custom separator for the breadcrumb trail?
 
-    Select the block in the editor and paste your own SVG markup (or any text) into the "Separator value" field in the block settings. The field shows the value that is stored: picking one of the presets above fills it, and the separator is sanitized when the block renders, so only safe drawing elements and attributes survive and everything else is removed.
+    Select the block in the editor and paste your own SVG markup (or any text) into the "Separator value" field in the block settings. The field shows the value that is stored: picking one of the presets above fills it, and the separator is sanitized when the block renders, so only safe drawing elements and attributes survive and everything else is removed. The field accepts up to 4,096 characters, and the block ignores a value longer than 4 KB when it renders.
 
     To set the separator for every trail, use the hook:
 
@@ -164,6 +164,10 @@ Yes. You can select a taxonomy for each post type in the Breadcrumb Block settin
 
 Yes. Posts and taxonomy terms have a Breadcrumb short title field. When set, the shorter title appears in the breadcrumb trail and its JSON-LD structured data without changing the original title.
 
+= Can I use a custom icon for the separator? =
+
+Yes. Pick one of the built-in separator icons, or select the block and paste your own SVG markup into the "Separator value" field in the block settings. Plain text works too. The separator is sanitized when the block renders, so only safe drawing elements and attributes survive, and a value over 4 KB is ignored.
+
 = Does it support WooCommerce? =
 
 Yes. Breadcrumb Block supports WooCommerce products and product categories.
@@ -179,15 +183,13 @@ You can use it in the Block Editor, Site Editor, and template files.
 == Changelog ==
 
 = 1.2.3 =
-*Release Date - 13 December 2026*
+*Release Date - 14 December 2026*
 
 * Added    - A "Separator value" field in the block settings: it holds the text or SVG markup between the items, and picking a preset fills it
 * Security - Escape shortcode brackets in breadcrumb names, allowlist item attribute names, sanitize the gap and labels, check the edited object in the protected meta callbacks, and derive linkless JSON-LD item URLs from `home_url()`
-* Security - The search crumb link is rooted at the site URL, so a forged request can not turn it into a link to another host
 * Fixed    - A non-text label or home text value no longer causes a fatal error
-* Fixed    - Separator icon options expose an accessible name in the editor
-* Fixed    - An SVG separator without attributes on the root element renders as an icon again, and an SVG that draws nothing falls back to text, the way the editor preview shows it
 * Fixed    - The structured data shows the same text as the trail
+* Fixed    - The separator is hidden from assistive technology
 * Deprecated - `breadcrumb_block_strip_shortcodes`: item names and separators are always neutralised, so the hook is no longer needed for shortcode safety and will be removed in 2.0.0
 
 = 1.2.2 =

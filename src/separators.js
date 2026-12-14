@@ -8,6 +8,28 @@
  */
 
 /**
+ * The longest separator value the editor previews, in characters.
+ *
+ * Keep this in sync with Breadcrumbs::SEPARATOR_MAX_LENGTH in
+ * includes/breadcrumbs.php: the server ignores a value over the limit before
+ * parsing it, so the field and the preview follow the same rule.
+ *
+ * @type {number}
+ */
+export const SEPARATOR_MAX_LENGTH = 4096;
+
+/**
+ * Whether a separator exceeds the limit the trail parses.
+ *
+ * @param {unknown} value The separator attribute.
+ *
+ * @return {boolean} True when the value is too long to render.
+ */
+export function isSeparatorTooLong(value) {
+  return typeof value === "string" && value.length > SEPARATOR_MAX_LENGTH;
+}
+
+/**
  * SVG presets. `value` is what the block stores (a single-line string); `label`
  * describes the shape and `viewBox`/`path`/`fillRule` draw it in the sidebar.
  *
@@ -304,11 +326,11 @@ function filterAttributes(attributes, allowed) {
   const filtered = {};
 
   Object.keys(attributes).forEach((name) => {
-    const prop = allowed[name];
-
-    if (prop) {
-      filtered[prop] = attributes[name];
+    if (!Object.hasOwn(allowed, name)) {
+      return;
     }
+
+    filtered[allowed[name]] = attributes[name];
   });
 
   return filtered;
@@ -350,7 +372,7 @@ function hasDrawableContent(node) {
  * @return {Object|null} The root node, or null when there is no icon to draw.
  */
 export function sanitizeSeparatorSvg(markup) {
-  if (typeof markup !== "string") {
+  if (typeof markup !== "string" || isSeparatorTooLong(markup)) {
     return null;
   }
 
@@ -420,7 +442,9 @@ export function sanitizeSeparatorSvg(markup) {
       continue;
     }
 
-    const allowed = SEPARATOR_SVG_ALLOWED[tag.name];
+    const allowed = Object.hasOwn(SEPARATOR_SVG_ALLOWED, tag.name)
+      ? SEPARATOR_SVG_ALLOWED[tag.name]
+      : undefined;
 
     if (!allowed) {
       // A self-closing element is only the tag itself, anything else takes

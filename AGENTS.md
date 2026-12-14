@@ -104,13 +104,13 @@ E2E_ADMIN_PASSWORD=your-password
 
 1. `init` -> `breadcrumb_block_block_init()` -> `register_block_type( __DIR__ . '/build', [ 'render_callback' => 'BreadcrumbBlock\breadcrumb_block_render_block' ] )`.
 2. `breadcrumb_block_render_block( $attributes, $content, $block )`:
-   - Sanitizes the block attributes: the gap is matched against a CSS length allowlist, a non-string separator becomes an empty string, and non-array labels become an empty array.
+   - Sanitizes the block attributes: the gap is matched against a CSS length allowlist, a non-string separator becomes an empty string, and non-array labels become an empty array. `get_breadcrumb_trail()` (not the callback) drops a separator longer than `Breadcrumbs::SEPARATOR_MAX_LENGTH` (4096 bytes) before parsing it.
    - Merges `homeText` into `labels.home`.
    - Calls `Breadcrumbs::get_instance()->get_breadcrumb_trail( [ 'separator', 'labels' ] )`.
    - Sets CSS var `--bb--crumb-gap` from the sanitized gap.
    - Adds classes `hide-home-page` / `hide-current-page` when enabled.
    - Returns `<div {wrapper}>{trail}</div>`.
-3. Trail markup: `<nav class="breadcrumb" role="navigation">` > `<ol class="breadcrumb-items">` > `<li class="breadcrumb-item breadcrumb-item--current|--parent|--home">` with `<a><span class="breadcrumb-item-name">` and `<span class="sep">` between items. A separator that starts with an SVG element renders as an icon after the safe-SVG cleanup; every other value is escaped as text.
+3. Trail markup: `<nav class="breadcrumb" role="navigation">` > `<ol class="breadcrumb-items">` > `<li class="breadcrumb-item breadcrumb-item--current|--parent|--home">` with `<a><span class="breadcrumb-item-name">` and `<span class="sep" aria-hidden="true">` between items. The separator is decorative, so assistive technology skips it. A separator that starts with an SVG element renders as an icon after the safe-SVG cleanup; every other value is escaped as text.
 4. JSON-LD `BreadcrumbList` is generated during rendering and printed once in `wp_footer` as `application/ld+json`.
 
 ## Block attributes
